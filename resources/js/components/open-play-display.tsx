@@ -30,7 +30,7 @@ export function DisplayPanel({
     children: React.ReactNode;
 }) {
     return (
-        <section className={cn('rounded-2xl border border-slate-200 bg-white p-4 shadow-sm 2xl:p-6', className)}>
+        <section className={cn('flex flex-col rounded-2xl border border-slate-200 bg-white p-4 shadow-sm 2xl:p-6', className)}>
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <h2 className="flex items-center gap-2 text-base font-bold tracking-wide uppercase 2xl:text-2xl">
                     {icon}
@@ -40,6 +40,16 @@ export function DisplayPanel({
             </div>
             {children}
         </section>
+    );
+}
+
+/**
+ * A panel's long list. Side by side on a wide screen it fills the height its
+ * panel is given, rather than making the panel taller; stacked, it is capped.
+ */
+export function PanelScroll({ children }: { children: React.ReactNode }) {
+    return (
+        <div className="max-h-[32rem] overflow-auto xl:h-0 xl:max-h-none xl:min-h-[32rem] xl:grow">{children}</div>
     );
 }
 
@@ -368,7 +378,7 @@ function LeaderboardTable({ rows }: { rows: LeaderboardRow[] }) {
     }
 
     return (
-        <div className="max-h-[32rem] overflow-auto">
+        <PanelScroll>
             <table className="w-full text-sm 2xl:text-xl">
                 <thead>
                     <tr className="text-xs text-slate-500 2xl:text-base">
@@ -400,7 +410,7 @@ function LeaderboardTable({ rows }: { rows: LeaderboardRow[] }) {
                     ))}
                 </tbody>
             </table>
-        </div>
+        </PanelScroll>
     );
 }
 
