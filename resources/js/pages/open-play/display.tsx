@@ -25,7 +25,7 @@ import { skillLevelLabels } from '@/lib/skill-level';
 import type { SkillLevel } from '@/lib/skill-level';
 import { cn } from '@/lib/utils';
 import { display as displayRoute } from '@/routes/open-play';
-import type { OpenPlayDisplay, PaddleGame, Paginated } from '@/types/booking';
+import type { OpenPlayBoardStatus, OpenPlayDisplay, PaddleGame, Paginated } from '@/types/booking';
 
 type Props = {
     level: SkillLevel | null;
@@ -79,10 +79,12 @@ export default function OpenPlayDisplayPage({ level: initialLevel, display, hist
     };
 
     const { session, courts, queue, games, leaderboards, playersPerCourt } = display;
+    // Until staff start it, a session has nothing of its own to show.
+    const started = session !== null && session.status !== 'not_started';
     const results = (
         <>
-            <MatchLogPanel games={games} history={history} level={level} hasSession={session !== null} />
-            <LeaderboardPanel leaderboards={leaderboards} hasSession={session !== null} />
+            <MatchLogPanel games={games} history={history} level={level} hasSession={started} />
+            <LeaderboardPanel leaderboards={leaderboards} hasSession={started} />
         </>
     );
     const hasNextUp = queue.some((player) => player.nextUp);
@@ -125,20 +127,22 @@ export default function OpenPlayDisplayPage({ level: initialLevel, display, hist
 
                 <LevelFilter level={level} onChange={chooseLevel} />
 
-                {session === null ? (
+                {session === null || session.status === 'not_started' || session.status === 'ended' ? (
                     <>
                         <p className="rounded-2xl border border-slate-200 bg-white p-10 text-center text-slate-600 2xl:text-2xl">
-                            No open play session has been scheduled yet.
+                            {session === null
+                                ? 'No open play session has been scheduled yet.'
+                                : session.status === 'ended'
+                                  ? 'This session has ended. Here are its results.'
+                                  : `${session.title} has not started yet. It is scheduled for ${formatDateTime(session.startsAt)}.`}
                         </p>
                         <div className="grid content-start gap-4 lg:grid-cols-2 2xl:gap-6">{results}</div>
                     </>
                 ) : (
                     <>
-                        {session.status !== 'live' && (
-                            <p className="rounded-2xl border border-slate-200 bg-white p-4 text-center text-slate-700 2xl:text-2xl">
-                                {session.status === 'upcoming'
-                                    ? `Next session starts ${formatDateTime(session.startsAt)}.`
-                                    : 'This session has ended. Here are its results.'}
+                        {session.status === 'last_games' && (
+                            <p className="rounded-2xl border border-yellow-300 bg-yellow-50 p-4 text-center font-semibold text-yellow-800 2xl:text-2xl">
+                                Last games. No more groups will be called. Thank you for playing!
                             </p>
                         )}
 
@@ -162,7 +166,7 @@ export default function OpenPlayDisplayPage({ level: initialLevel, display, hist
                                     icon={<Layers className="size-5 text-brand-court 2xl:size-7" />}
                                     aside={<Pill tone="gray">{queue.length} waiting</Pill>}
                                 >
-                                    {queue.length >= playersPerCourt && !hasNextUp && (
+                                    {session.status === 'live' && queue.length >= playersPerCourt && !hasNextUp && (
                                         <p className="mb-3 rounded-xl bg-slate-100 px-3 py-2 text-xs text-slate-600 2xl:text-base">
                                             {queue.some((player) => player.resting)
                                                 ? 'Waiting for more players: those who just finished sit out a game.'
@@ -265,7 +269,7 @@ function PageLink({ href, children }: { href: string | null; children: ReactNode
     );
 }
 
-function LiveStatus({ status, online }: { status: 'live' | 'upcoming' | 'ended' | null; online: boolean }) {
+function LiveStatus({ status, online }: { status: OpenPlayBoardStatus | null; online: boolean }) {
     if (!online) {
         return <Pill tone="gold">Reconnecting…</Pill>;
     }
@@ -279,7 +283,13 @@ function LiveStatus({ status, online }: { status: 'live' | 'upcoming' | 'ended' 
         );
     }
 
-    return <Pill tone="gray">{status === 'upcoming' ? 'Starting soon' : status === 'ended' ? 'Ended' : 'No session'}</Pill>;
+    if (status === 'last_games') {
+        return <Pill tone="gold">Last games</Pill>;
+    }
+
+    return (
+        <Pill tone="gray">{status === 'not_started' ? 'Not started' : status === 'ended' ? 'Ended' : 'No session'}</Pill>
+    );
 }
 
 function DisplayClock() {

@@ -3,8 +3,8 @@
 namespace App\Services\OpenPlay;
 
 use App\Enums\MatchStatus;
+use App\Enums\OpenPlayBoardStatus;
 use App\Enums\OpenPlayFormat;
-use App\Enums\OpenPlayStackStatus;
 use App\Enums\SkillLevel;
 use App\Events\OpenPlayDisplayUpdated;
 use App\Models\OpenPlayMatch;
@@ -32,9 +32,6 @@ class OpenPlayDisplayService
 
     private const RECENT_GAMES = 20;
 
-    /** How long an overrunning session stays up while games are still on. */
-    private const OVERRUN_HOURS = 3;
-
     public function __construct(
         private readonly OpenPlayStackService $stackService,
         private readonly PaddleGameService $games,
@@ -49,10 +46,14 @@ class OpenPlayDisplayService
         return Cache::remember(self::CACHE_KEY, self::CACHE_SECONDS, fn (): array => $this->build());
     }
 
-    /** Turns the voice on or off on every open display. */
-    public function setAnnouncements(bool $enabled): void
+    /**
+     * Changes the voice on every open display.
+     *
+     * @param  array<string, bool|int|float>  $settings
+     */
+    public function updateAnnouncements(array $settings): void
     {
-        OpenPlayAnnouncementSettings::save($enabled);
+        OpenPlayAnnouncementSettings::save($settings);
 
         Cache::forget(self::CACHE_KEY);
         OpenPlayDisplayUpdated::broadcastSafely();
@@ -89,7 +90,7 @@ class OpenPlayDisplayService
         if ($session === null) {
             return [
                 'session' => null,
-                'announcements' => OpenPlayAnnouncementSettings::enabled(),
+                'announcements' => OpenPlayAnnouncementSettings::current(),
                 'playersPerCourt' => 4,
                 'courts' => [],
                 'queue' => [],
@@ -99,15 +100,18 @@ class OpenPlayDisplayService
         }
 
         $board = $this->stackService->board($session);
-        $ended = $this->status($session) === 'ended';
-        $next = $ended ? [] : $board['nextUp'];
+        $phase = $session->boardPhase();
+
+        // Who is here is only public while the session runs.
+        $running = in_array($phase, [OpenPlayBoardStatus::Live, OpenPlayBoardStatus::LastGames], true);
+        $next = $running ? $board['nextUp'] : [];
 
         // With several courts free at once, each takes the next group in turn.
         $groups = $next;
         $waiting = collect($board['waiting'])->keyBy('id');
         $courts = [];
 
-        foreach ($board['courts'] as $court) {
+        foreach ($running ? $board['courts'] : [] as $court) {
             $free = $court['players'] === [];
             $group = $free ? (array_shift($groups) ?? []) : [];
 
@@ -129,16 +133,17 @@ class OpenPlayDisplayService
 
         return [
             'session' => [
+                'id' => $session->id,
                 'title' => $session->title,
                 'location' => $session->location,
                 'startsAt' => $session->starts_at?->toIso8601String(),
                 'endsAt' => $session->ends_at?->toIso8601String(),
-                'status' => $this->status($session),
+                'status' => $phase->value,
             ],
-            'announcements' => OpenPlayAnnouncementSettings::enabled(),
+            'announcements' => OpenPlayAnnouncementSettings::current(),
             'playersPerCourt' => $board['playersPerCourt'],
             'courts' => $courts,
-            'queue' => $ended ? [] : array_map(fn (array $player): array => [
+            'queue' => ! $running ? [] : array_map(fn (array $player): array => [
                 ...$this->publicPlayer($player),
                 'nextUp' => in_array($player['id'], $firstGroup, true),
                 'resting' => $player['resting'],
@@ -153,9 +158,8 @@ class OpenPlayDisplayService
     }
 
     /**
-     * The session to show: the one running now; else one running over with
-     * games still on; else today's finished one; else the next one; else the
-     * last one, for its results.
+     * The session to show: the one staff started last; else today's finished
+     * one; else the next one; else the last one, for its results.
      */
     private function session(): ?OpenPlaySession
     {
@@ -165,41 +169,23 @@ class OpenPlayDisplayService
             ->whereNotNull('starts_at');
 
         return $sessions()
-            ->where('starts_at', '<=', now()->addMinutes(OpenPlaySession::SELF_STACK_OPENS_MINUTES))
-            ->where('ends_at', '>', now())
-            ->orderBy('starts_at')
+            ->whereIn('board_status', [OpenPlayBoardStatus::Live, OpenPlayBoardStatus::LastGames])
+            ->orderByDesc('board_started_at')
             ->first()
             ?? $sessions()
-                ->whereBetween('ends_at', [now()->subHours(self::OVERRUN_HOURS), now()])
-                ->whereHas('stackEntries', fn ($query) => $query->where('status', OpenPlayStackStatus::Playing))
-                ->orderByDesc('ends_at')
+                ->where('board_status', OpenPlayBoardStatus::Ended)
+                ->where('board_started_at', '>=', now()->startOfDay())
+                ->orderByDesc('board_started_at')
                 ->first()
             ?? $sessions()
-                ->whereBetween('ends_at', [now()->startOfDay(), now()])
-                ->orderByDesc('ends_at')
-                ->first()
-            ?? $sessions()
-                ->where('starts_at', '>', now())
+                ->where('board_status', OpenPlayBoardStatus::NotStarted)
+                ->where('ends_at', '>', now())
                 ->orderBy('starts_at')
                 ->first()
             ?? $sessions()
-                ->orderByDesc('starts_at')
+                ->where('board_status', OpenPlayBoardStatus::Ended)
+                ->orderByDesc('board_started_at')
                 ->first();
-    }
-
-    /**
-     * @return 'live'|'upcoming'|'ended'
-     */
-    private function status(OpenPlaySession $session): string
-    {
-        $inPlay = $session->stackEntries()->where('status', OpenPlayStackStatus::Playing)->exists();
-
-        return match (true) {
-            $inPlay => 'live',
-            $session->starts_at->isFuture() => 'upcoming',
-            ($session->ends_at ?? $session->starts_at->copy()->endOfDay())->isPast() => 'ended',
-            default => 'live',
-        };
     }
 
     /**

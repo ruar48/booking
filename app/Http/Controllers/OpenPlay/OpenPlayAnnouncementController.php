@@ -13,14 +13,9 @@ class OpenPlayAnnouncementController extends Controller
 {
     public function update(UpdateOpenPlayAnnouncementsRequest $request, OpenPlaySession $open_play, OpenPlayDisplayService $display): RedirectResponse
     {
-        $enabled = $request->boolean('enabled');
+        $display->updateAnnouncements($request->settings());
 
-        $display->setAnnouncements($enabled);
-
-        Inertia::flash('toast', [
-            'type' => 'success',
-            'message' => $enabled ? __('Announcements are on.') : __('Announcements are off.'),
-        ]);
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Voice settings saved.')]);
 
         return back();
     }

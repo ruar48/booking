@@ -37,19 +37,22 @@ export function useOpenPlayAnnouncements(display: OpenPlayDisplay): void {
         };
     }, []);
 
+    const { enabled } = display.announcements;
+
     useEffect(() => {
-        if (!display.announcements) {
+        if (!enabled) {
             return;
         }
 
         announcer.start();
 
         return () => announcer.stop();
-    }, [display.announcements]);
+    }, [enabled]);
 
     useEffect(() => {
         const before = previous.current;
         previous.current = display;
+        announcer.configure(display.announcements);
 
         if (before !== display && Date.now() - wokeAt.current > WAKING_MS) {
             announcementsFor(before, display).forEach(announcer.say);

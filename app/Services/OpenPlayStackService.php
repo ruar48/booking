@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\MatchStatus;
+use App\Enums\OpenPlayBoardStatus;
 use App\Enums\OpenPlayFormat;
 use App\Enums\OpenPlayStackStatus;
 use App\Enums\PaymentStatus;
@@ -87,6 +88,8 @@ class OpenPlayStackService
         $this->assertPaddleStacking($session);
 
         return $this->locked($session, function () use ($session): int {
+            $this->assertNotEnded($session);
+
             $stacked = $session->stackEntries()->pluck('player_id');
             $newcomers = $this->registeredPlayerIds($session, paidOnly: true)->diff($stacked)->values();
             $position = $this->nextPosition($session);
@@ -271,6 +274,8 @@ class OpenPlayStackService
                 throw new OpenPlayStackException(__('There is already a game on :court.', ['court' => $court->name]));
             }
 
+            $this->assertCallingGroups($session);
+
             if (! $this->callNextGroup($session, $court, OpenPlayMatchingSettings::current())) {
                 throw new OpenPlayStackException(__('No compatible group is waiting.'));
             }
@@ -299,6 +304,11 @@ class OpenPlayStackService
             }
 
             $current = $this->onCourt($session, $court);
+
+            // Swapping someone in a game already on is fine to the end.
+            if ($current->isEmpty()) {
+                $this->assertCallingGroups($session);
+            }
 
             if ($current->isNotEmpty() && ! $override) {
                 throw new OpenPlayStackException(__('There is already a game on :court.', ['court' => $court->name]));
@@ -360,13 +370,91 @@ class OpenPlayStackService
     }
 
     /**
+     * Make the board public and call the first groups. Also picks a session
+     * back up after its last games, or after it was ended by mistake.
+     *
+     * @throws OpenPlayStackException
+     */
+    public function startBoard(OpenPlaySession $session): void
+    {
+        $this->assertPaddleStacking($session);
+
+        $this->locked($session, function () use ($session): void {
+            $current = $session->fresh();
+
+            if ($current->ends_at?->isPast()) {
+                throw new OpenPlayStackException(__('The session\'s end time has passed. Edit the end time first.'));
+            }
+
+            if ($current->board_status === OpenPlayBoardStatus::Live) {
+                throw new OpenPlayStackException(__('This session has already started.'));
+            }
+
+            $current->update([
+                'board_status' => OpenPlayBoardStatus::Live,
+                'board_started_at' => $current->board_status === OpenPlayBoardStatus::LastGames
+                    ? $current->board_started_at
+                    : now(),
+            ]);
+
+            $this->fillCourts($session);
+        });
+    }
+
+    /**
+     * Let the games on court finish, and call no more.
+     *
+     * @throws OpenPlayStackException
+     */
+    public function lastGames(OpenPlaySession $session): void
+    {
+        $this->assertPaddleStacking($session);
+
+        $this->locked($session, function () use ($session): void {
+            $current = $session->fresh();
+
+            if ($current->board_status !== OpenPlayBoardStatus::Live) {
+                throw new OpenPlayStackException(__('This session isn\'t live.'));
+            }
+
+            $current->update(['board_status' => OpenPlayBoardStatus::LastGames]);
+        });
+    }
+
+    /**
+     * Clear the line and leave the results on the display.
+     *
+     * @param  bool  $callOff  Call off games still on court, without a result.
+     *
+     * @throws OpenPlayStackException
+     */
+    public function endBoard(OpenPlaySession $session, bool $callOff): void
+    {
+        $this->assertPaddleStacking($session);
+
+        $this->locked($session, function () use ($session, $callOff): void {
+            $status = $session->fresh()->board_status;
+
+            if (! in_array($status, [OpenPlayBoardStatus::Live, OpenPlayBoardStatus::LastGames], true)) {
+                throw new OpenPlayStackException(__('This session isn\'t running.'));
+            }
+
+            if (! $callOff && $session->stackEntries()->where('status', OpenPlayStackStatus::Playing)->exists()) {
+                throw new OpenPlayStackException(__('Games are still on court. Finish them first, or call them off.'));
+            }
+
+            $this->clearAway($session);
+        });
+    }
+
+    /**
      * @return int How many running sessions were checked.
      */
     public function fillRunningSessions(): int
     {
         $sessions = OpenPlaySession::query()
             ->where('format', OpenPlayFormat::PaddleStacking)
-            ->where('starts_at', '<=', now())
+            ->where('board_status', OpenPlayBoardStatus::Live)
             ->where('ends_at', '>', now())
             ->get();
 
@@ -388,18 +476,13 @@ class OpenPlayStackService
         $sessions = OpenPlaySession::query()
             ->where('format', OpenPlayFormat::PaddleStacking)
             ->where('ends_at', '<', now()->subHours(self::CLOSE_AFTER_HOURS))
-            ->whereHas('stackEntries', fn ($query) => $query->where('status', '!=', OpenPlayStackStatus::SittingOut))
+            ->where(fn ($query) => $query
+                ->whereIn('board_status', [OpenPlayBoardStatus::Live, OpenPlayBoardStatus::LastGames])
+                ->orWhereHas('stackEntries', fn ($query) => $query->where('status', '!=', OpenPlayStackStatus::SittingOut)))
             ->get();
 
         foreach ($sessions as $session) {
-            $this->locked($session, function () use ($session): void {
-                $this->games->inProgress($session)->each($this->games->cancel(...));
-
-                $session->stackEntries()->update([
-                    'status' => OpenPlayStackStatus::SittingOut,
-                    'resource_id' => null,
-                ]);
-            });
+            $this->locked($session, fn () => $this->clearAway($session));
         }
 
         return $sessions->count();
@@ -463,10 +546,14 @@ class OpenPlayStackService
         $waiting = $this->inCallingOrder($byStatus->get(OpenPlayStackStatus::Waiting->value, collect()), $settings)
             ->sortBy(fn (OpenPlayStackEntry $entry): int => $resting($entry) ? 1 : 0)
             ->values();
+        $phase = $session->boardPhase();
         $freeCourts = $courts->filter(fn (array $court): bool => $court['players'] === [])->count();
-        $next = $this->matchmaker->plan($this->matchable($session, $waiting)->reject($resting)->values(), $size, max(1, $freeCourts), $settings);
+        $next = $phase === OpenPlayBoardStatus::Live
+            ? $this->matchmaker->plan($this->matchable($session, $waiting)->reject($resting)->values(), $size, max(1, $freeCourts), $settings)
+            : [];
 
         $board = [
+            'status' => $phase->value,
             'playersPerCourt' => $size,
             'selfStackOpen' => $session->acceptsSelfStacking(),
             'courts' => $courts->values()->all(),
@@ -492,7 +579,7 @@ class OpenPlayStackService
             'notStacked' => $this->notStacked($session, $entries->pluck('player_id')),
             'games' => $this->games->history($session, self::STAFF_GAMES),
             'matching' => $settings->toArray(),
-            'announcements' => OpenPlayAnnouncementSettings::enabled(),
+            'announcements' => OpenPlayAnnouncementSettings::current(),
         ];
     }
 
@@ -518,6 +605,8 @@ class OpenPlayStackService
      */
     private function placeAtBack(OpenPlaySession $session, int $playerId): void
     {
+        $this->assertNotEnded($session);
+
         $entry = $session->stackEntries()->firstOrNew(['player_id' => $playerId]);
 
         if ($entry->exists && $entry->status === OpenPlayStackStatus::Waiting) {
@@ -554,7 +643,7 @@ class OpenPlayStackService
     {
         $settings = OpenPlayMatchingSettings::current();
 
-        if (! $settings->autoAssign) {
+        if (! $settings->autoAssign || $session->fresh()->boardPhase() !== OpenPlayBoardStatus::Live) {
             return;
         }
 
@@ -744,6 +833,46 @@ class OpenPlayStackService
             ->orderBy('id')
             ->get()
             ->toBase();
+    }
+
+    /** Ends the session: nobody in line or on court, unfinished games called off. */
+    private function clearAway(OpenPlaySession $session): void
+    {
+        $this->games->inProgress($session)->each($this->games->cancel(...));
+
+        $session->stackEntries()->update([
+            'status' => OpenPlayStackStatus::SittingOut,
+            'resource_id' => null,
+        ]);
+
+        $session->fresh()->update(['board_status' => OpenPlayBoardStatus::Ended]);
+    }
+
+    /**
+     * @throws OpenPlayStackException
+     */
+    private function assertNotEnded(OpenPlaySession $session): void
+    {
+        if ($session->fresh()->board_status === OpenPlayBoardStatus::Ended) {
+            throw new OpenPlayStackException(__('This session has ended.'));
+        }
+    }
+
+    /**
+     * @throws OpenPlayStackException
+     */
+    private function assertCallingGroups(OpenPlaySession $session): void
+    {
+        $message = match ($session->fresh()->boardPhase()) {
+            OpenPlayBoardStatus::Live => null,
+            OpenPlayBoardStatus::NotStarted => __('Start the session first.'),
+            OpenPlayBoardStatus::LastGames => __('These are the last games. Press Keep playing to call more groups.'),
+            OpenPlayBoardStatus::Ended => __('This session has ended.'),
+        };
+
+        if ($message !== null) {
+            throw new OpenPlayStackException($message);
+        }
     }
 
     /**

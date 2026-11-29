@@ -4,6 +4,7 @@ import { useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { OpenPlayCourtControls } from '@/components/open-play-court-controls';
+import { OpenPlayVoicePanel } from '@/components/open-play-voice-panel';
 import { GameLevelBadge, SkillLevelBadge } from '@/components/skill-level-badge';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
@@ -66,19 +67,21 @@ export function OpenPlayStackBoard({ session, board, staff = false, myPlayerId =
                     </CardDescription>
                 </CardHeader>
                 <CardContent>
-                    {board.courts.length === 0 ? (
-                        <p className="text-sm text-muted-foreground">
+                    {board.courts.length === 0 && (
+                        <p className="mb-4 text-sm text-muted-foreground">
                             {staff
                                 ? 'No courts are reserved for this session. Edit the session and tick the courts to play on.'
                                 : 'Courts will be shown here once the organizer sets them up.'}
                         </p>
-                    ) : (
+                    )}
+                    {(board.courts.length > 0 || board.announcements) && (
                         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                             {board.courts.map((court) => (
                                 <CourtCard
                                     key={court.id}
                                     court={court}
                                     groupSize={groupSize}
+                                    status={board.status}
                                     waitingCount={board.waiting.length}
                                     groupReady={nextGroup.length > 0}
                                     someResting={board.waiting.some((player) => player.resting)}
@@ -95,6 +98,9 @@ export function OpenPlayStackBoard({ session, board, staff = false, myPlayerId =
                                     }
                                 />
                             ))}
+                            {staff && board.announcements && (
+                                <OpenPlayVoicePanel sessionId={session.id} settings={board.announcements} />
+                            )}
                         </div>
                     )}
                 </CardContent>
@@ -236,6 +242,7 @@ export function OpenPlayStackBoard({ session, board, staff = false, myPlayerId =
 function CourtCard({
     court,
     groupSize,
+    status,
     waitingCount,
     groupReady,
     someResting,
@@ -244,6 +251,7 @@ function CourtCard({
 }: {
     court: StackCourt;
     groupSize: number;
+    status: Board['status'];
     waitingCount: number;
     /** Whether the line makes up a fair game. */
     groupReady: boolean;
@@ -292,19 +300,45 @@ function CourtCard({
                 </ul>
             ) : (
                 <p className="mt-3 flex-1 text-sm text-muted-foreground">
-                    {groupReady
-                        ? 'The next group is ready.'
-                        : waitingCount >= groupSize
-                          ? someResting
-                              ? 'Waiting for more players: those who just finished sit out a game.'
-                              : 'Waiting for players of compatible levels.'
-                          : `Waiting for ${groupSize - waitingCount} more ${groupSize - waitingCount === 1 ? 'paddle' : 'paddles'} in the stack.`}
+                    {freeCourtHint({ status, groupReady, someResting, missing: groupSize - waitingCount })}
                 </p>
             )}
 
             {controls}
         </div>
     );
+}
+
+function freeCourtHint({
+    status,
+    groupReady,
+    someResting,
+    missing,
+}: {
+    status: Board['status'];
+    groupReady: boolean;
+    someResting: boolean;
+    missing: number;
+}): string {
+    if (status === 'not_started') {
+        return 'Waiting for the session to start.';
+    }
+
+    if (status !== 'live') {
+        return 'No more games will be called.';
+    }
+
+    if (groupReady) {
+        return 'The next group is ready.';
+    }
+
+    if (missing > 0) {
+        return `Waiting for ${missing} more ${missing === 1 ? 'paddle' : 'paddles'} in the stack.`;
+    }
+
+    return someResting
+        ? 'Waiting for more players: those who just finished sit out a game.'
+        : 'Waiting for players of compatible levels.';
 }
 
 function PlayerAvatar({ name, avatar, gender, className }: { name: string; avatar: string | null; gender: string | null; className?: string }) {

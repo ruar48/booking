@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Enums\OpenPlayBoardStatus;
 use App\Enums\OpenPlayFormat;
 use App\Enums\OpenPlayStackStatus;
 use App\Enums\PaymentStatus;
@@ -212,6 +213,8 @@ class OpenPlayLiveSessionSeeder extends Seeder
             'format' => OpenPlayFormat::PaddleStacking,
             'bracket_format' => null,
             'team_size' => TeamSize::Doubles,
+            'board_status' => OpenPlayBoardStatus::Live,
+            'board_started_at' => now(),
         ]);
     }
 

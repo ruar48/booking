@@ -17,7 +17,19 @@ export type AnnouncerState = {
     current: string | null;
 };
 
-const RATE = 0.95;
+/** How to speak; staff set it for every device. */
+export type AnnouncerOptions = {
+    /** Seconds before speaking. */
+    delay: number;
+    /** Seconds between sentences. */
+    pause: number;
+    rate: number;
+    /** Percent. */
+    volume: number;
+    /** How many times to say each announcement. */
+    repeat: number;
+};
+
 const CHIME_VOLUME = 0.4;
 
 /** Never let more than this pile up: old news isn't worth hearing. */
@@ -32,6 +44,7 @@ let state: AnnouncerState = { on: false, unlocked: false, current: null };
 const serverState = state;
 const listeners = new Set<() => void>();
 
+let options: AnnouncerOptions = { delay: 0, pause: 0.3, rate: 0.95, volume: 100, repeat: 1 };
 let voices: SpeechSynthesisVoice[] = [];
 let waiting: string[] = [];
 let running = false;
@@ -111,6 +124,11 @@ export const announcer = {
 
     getServerState: () => serverState,
 
+    /** Takes effect from the next sentence. */
+    configure(next: AnnouncerOptions): void {
+        options = next;
+    },
+
     start(): void {
         if (state.on) {
             return;
@@ -175,6 +193,13 @@ async function run(): Promise<void> {
     while (waiting.length > 0) {
         const text = waiting[0];
         waiting = waiting.slice(1);
+
+        await pause(options.delay * 1000);
+
+        if (mine !== generation) {
+            return;
+        }
+
         const startedAt = Date.now();
 
         update({ current: text });
@@ -183,12 +208,19 @@ async function run(): Promise<void> {
             await chime();
 
             // A sentence at a time: some browsers cut long speech short.
-            for (const sentence of text.match(/[^.!?]+[.!?]*/g) ?? [text]) {
+            const sentences = text.match(/[^.!?]+[.!?]*/g) ?? [text];
+            const times = Math.max(1, options.repeat);
+
+            for (let spoken = 0; spoken < sentences.length * times; spoken++) {
+                if (spoken > 0) {
+                    await pause(options.pause * 1000);
+                }
+
                 if (mine !== generation) {
                     return;
                 }
 
-                await speak(sentence.trim());
+                await speak(sentences[spoken % sentences.length].trim());
             }
         }
 
@@ -214,7 +246,8 @@ function speak(sentence: string): Promise<void> {
         utterance = new SpeechSynthesisUtterance(sentence);
         utterance.voice = voices[0] ?? null;
         utterance.lang = utterance.voice?.lang ?? 'en-US';
-        utterance.rate = RATE;
+        utterance.rate = options.rate;
+        utterance.volume = options.volume / 100;
 
         // Some devices never report the end. Don't let one hold up the rest.
         let timer = window.setTimeout(finish, 4000);
@@ -226,7 +259,7 @@ function speak(sentence: string): Promise<void> {
 
         utterance.onstart = () => {
             window.clearTimeout(timer);
-            timer = window.setTimeout(finish, 5000 + sentence.length * 150);
+            timer = window.setTimeout(finish, 5000 + (sentence.length * 150) / options.rate);
         };
         utterance.onend = finish;
         utterance.onerror = finish;
@@ -261,7 +294,7 @@ async function chime(): Promise<void> {
 
             tone.frequency.value = frequency;
             gain.gain.setValueAtTime(0.0001, start);
-            gain.gain.exponentialRampToValueAtTime(CHIME_VOLUME, start + 0.03);
+            gain.gain.exponentialRampToValueAtTime((CHIME_VOLUME * options.volume) / 100, start + 0.03);
             gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.5);
             tone.connect(gain).connect(context.destination);
             tone.start(start);

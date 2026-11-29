@@ -4,22 +4,42 @@ import type { DisplayPlayer, OpenPlayDisplay, PaddleGame } from '@/types/booking
  * What to say out loud after the live display changed from one state to the
  * next, one announcement per court: the running score staff have just shown, or
  * how its game ended and who plays there now. After a game ends, who is next
- * gets ready. Empty when nothing worth saying happened.
+ * gets ready. Also when staff start the session, call the last games or end it.
+ * Empty when nothing worth saying happened.
  *
  * Built from the display's own data, so every device says the same thing and
- * nothing is said that isn't already on the screen.
+ * nothing is said that isn't already on the screen. Staff choose which parts
+ * are said.
  */
 export function announcementsFor(before: OpenPlayDisplay, after: OpenPlayDisplay): string[] {
-    if (!before.session || !after.session || sessionKey(before) !== sessionKey(after)) {
+    if (!after.session) {
         return [];
     }
 
-    const say = speakableNames(after);
+    const was = before.session?.id === after.session.id ? before.session.status : 'not_started';
+    const now = after.session.status;
+
+    if (now === 'not_started' || (now === 'ended' && was === 'not_started')) {
+        return [];
+    }
+
+    if (now === 'ended') {
+        return was === 'ended' ? [] : ['Open play has ended. Thank you for playing.'];
+    }
+
+    const justStarted = was === 'not_started' || was === 'ended';
+    const options = after.announcements;
+    const say = options.full_names ? withInitial : speakableNames(after);
     const announcements: string[] = [];
+
+    if (justStarted) {
+        announcements.push('Open play has started. Welcome, players.');
+    }
+
     let gameDone = false;
 
     for (const court of after.courts) {
-        const previous = before.courts.find((other) => other.id === court.id);
+        const previous = justStarted ? { game: null } : before.courts.find((other) => other.id === court.id);
 
         // A court just added to the session has no history to compare with.
         if (!previous) {
@@ -30,7 +50,7 @@ export function announcementsFor(before: OpenPlayDisplay, after: OpenPlayDisplay
         const ended = endedNumber === null ? undefined : after.games.find((game) => game.number === endedNumber);
         const started = court.game !== null && court.game.number !== previous.game?.number;
 
-        if (court.game?.score && !started && court.game.score.join() !== previous.game?.score?.join()) {
+        if (options.say_score && court.game?.score && !started && court.game.score.join() !== previous.game?.score?.join()) {
             announcements.push(`${court.name}, score ${court.game.score.join(', ')}.`);
         }
 
@@ -39,14 +59,17 @@ export function announcementsFor(before: OpenPlayDisplay, after: OpenPlayDisplay
         // A game that was called off isn't among the finished ones.
         if (ended) {
             gameDone = true;
-            parts.push(resultSentence(court.name, ended, say));
+
+            if (options.say_result) {
+                parts.push(resultSentence(court.name, ended, say));
+            }
         }
 
-        if (started) {
+        if (options.say_court_call && started) {
             const teams = [1, 2].map((team) => list(court.players.filter((player) => player.team === team).map(say)));
 
             parts.push(`Now playing on ${court.name}: ${teams[0]}, versus ${teams[1]}. Please proceed to the court.`);
-        } else if (ended && court.status === 'available') {
+        } else if (options.say_court_call && ended && court.status === 'available') {
             parts.push(`${court.name} is open. Waiting for more players.`);
         }
 
@@ -55,10 +78,14 @@ export function announcementsFor(before: OpenPlayDisplay, after: OpenPlayDisplay
         }
     }
 
+    if (now === 'last_games' && was === 'live') {
+        announcements.push('These are the last games. No more groups will be called. Thank you, players.');
+    }
+
     const next = after.queue.filter((player) => player.nextUp);
 
-    if (gameDone && next.length > 0) {
-        announcements.push(`${announcements.pop()} Next in line, please get ready: ${list(next.map(say))}.`);
+    if (options.say_next && gameDone && next.length > 0) {
+        announcements.push(`${announcements.pop() ?? ''} Next in line, please get ready: ${list(next.map(say))}.`.trim());
     }
 
     return announcements;
@@ -105,8 +132,13 @@ function speakableNames(display: OpenPlayDisplay): (player: { name: string }) =>
     return ({ name }) => {
         const shared = (people.get(firstName(name).toLowerCase())?.size ?? 0) > 1;
 
-        return shared ? name.replace(/\.$/, '') : firstName(name);
+        return shared ? withInitial({ name }) : firstName(name);
     };
+}
+
+/** "Sarah M." without the full stop, which would end the sentence. */
+function withInitial({ name }: { name: string }): string {
+    return name.replace(/\.$/, '');
 }
 
 /** The display shows "Sarah M."; a single name stays as it is. */
@@ -116,8 +148,4 @@ function firstName(name: string): string {
 
 function list(names: string[]): string {
     return names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
-}
-
-function sessionKey(display: OpenPlayDisplay): string {
-    return `${display.session?.title}|${display.session?.startsAt}`;
 }

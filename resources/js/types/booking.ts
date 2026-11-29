@@ -118,6 +118,27 @@ export type MatchingSettings = {
     average_latecomers: boolean;
 };
 
+/** Mirror of App\Enums\OpenPlayBoardStatus. */
+export type OpenPlayBoardStatus = 'not_started' | 'live' | 'last_games' | 'ended';
+
+/** App\Support\OpenPlayAnnouncementSettings. */
+export type AnnouncementSettings = {
+    enabled: boolean;
+    /** Seconds before speaking. */
+    delay: number;
+    /** Seconds between sentences. */
+    pause: number;
+    rate: number;
+    /** 10 to 100. */
+    volume: number;
+    repeat: number;
+    full_names: boolean;
+    say_score: boolean;
+    say_result: boolean;
+    say_court_call: boolean;
+    say_next: boolean;
+};
+
 /** A player as the public display shows them. */
 export type DisplayPlayer = {
     id: number;
@@ -155,14 +176,14 @@ export type Leaderboards = Record<'session' | 'allTime', LeaderboardRow[]>;
 /** OpenPlayDisplayService::current(). */
 export type OpenPlayDisplay = {
     session: {
+        id: number;
         title: string;
         location: string | null;
         startsAt: string | null;
         endsAt: string | null;
-        status: 'live' | 'upcoming' | 'ended';
+        status: OpenPlayBoardStatus;
     } | null;
-    /** Whether displays speak; staff's switch. */
-    announcements: boolean;
+    announcements: AnnouncementSettings;
     playersPerCourt: number;
     courts: DisplayCourt[];
     queue: DisplayQueuePlayer[];
@@ -179,6 +200,7 @@ export type StackCourt = {
 
 /** OpenPlayStackService::board() — null for bracket sessions. */
 export type OpenPlayStackBoard = {
+    status: OpenPlayBoardStatus;
     /** 4 for doubles, 2 for singles: the size of each group called. */
     playersPerCourt: number;
     /** Whether players can stack their own paddle right now. */
@@ -196,8 +218,8 @@ export type OpenPlayStackBoard = {
     games?: PaddleGame[];
     /** Staff only. */
     matching?: MatchingSettings;
-    /** Staff only: whether displays speak. */
-    announcements?: boolean;
+    /** Staff only. */
+    announcements?: AnnouncementSettings;
 };
 
 export type OpenPlayRegistration = {

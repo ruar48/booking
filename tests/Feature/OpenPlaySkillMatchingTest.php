@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\MatchStatus;
+use App\Enums\OpenPlayBoardStatus;
 use App\Enums\OpenPlayStackStatus;
 use App\Enums\PaymentStatus;
 use App\Enums\Role as RoleEnum;
@@ -703,7 +704,7 @@ it('puts a latecomer with no games ahead of everyone who has played, unless late
 it('speaks on every display until staff turn announcements off', function () {
     $session = skillSession();
     $announcing = fn (bool $on) => $this->get(route('open-play.display'))
-        ->assertInertia(fn (Assert $page) => $page->where('display.announcements', $on));
+        ->assertInertia(fn (Assert $page) => $page->where('display.announcements.enabled', $on));
 
     $announcing(true);
 
@@ -719,4 +720,113 @@ it('speaks on every display until staff turn announcements off', function () {
 
     $this->put(route('open-play.announcements.update', $session), ['enabled' => true]);
     $announcing(true);
+});
+
+it('saves the voice settings for every display, changing only what is sent', function () {
+    $session = skillSession();
+    $this->actingAs(skillStaff());
+
+    $this->put(route('open-play.announcements.update', $session), ['delay' => 5, 'volume' => 60, 'repeat' => 2, 'say_score' => false])
+        ->assertSessionHasNoErrors();
+    $this->put(route('open-play.announcements.update', $session), ['enabled' => false]);
+
+    $this->get(route('open-play.display'))->assertInertia(fn (Assert $page) => $page
+        ->where('display.announcements.enabled', false)
+        ->where('display.announcements.delay', 5)
+        ->where('display.announcements.volume', 60)
+        ->where('display.announcements.repeat', 2)
+        ->where('display.announcements.say_score', false)
+        ->where('display.announcements.say_result', true));
+
+    $this->put(route('open-play.announcements.update', $session), ['delay' => 31, 'rate' => 9, 'repeat' => 0])
+        ->assertSessionHasErrors(['delay', 'rate', 'repeat']);
+});
+
+it('keeps the board private and calls nobody until staff start the session', function () {
+    $session = skillSession(attributes: ['board_status' => OpenPlayBoardStatus::NotStarted, 'board_started_at' => null]);
+    skillStack($session, 'BBBBB');
+    $court = $session->resources()->sole();
+    $this->actingAs(skillStaff());
+
+    $this->post(route('open-play.courts.call', [$session, $court]));
+    expect(skillOnCourt($session))->toBe('');
+
+    $this->get(route('open-play.display'))->assertInertia(fn (Assert $page) => $page
+        ->where('display.session.status', 'not_started')
+        ->has('display.courts', 0)
+        ->has('display.queue', 0));
+
+    $this->post(route('open-play.board.start', $session))->assertRedirect();
+    expect(skillOnCourt($session))->toBe('BBBB');
+
+    $this->get(route('open-play.display'))->assertInertia(fn (Assert $page) => $page
+        ->where('display.session.status', 'live')
+        ->has('display.courts', 1)
+        ->has('display.queue', 1));
+});
+
+it('finishes the last games without calling more, until staff keep playing', function () {
+    $session = skillSession();
+    skillStack($session, 'BBBBBBBB');
+    $court = $session->resources()->sole();
+    $this->actingAs(skillStaff());
+
+    $this->post(route('open-play.board.last-games', $session));
+    $this->post(route('open-play.courts.finish', [$session, $court]), ['team1_score' => 11, 'team2_score' => 4]);
+
+    expect(skillOnCourt($session))->toBe('')
+        ->and($session->stackGames()->where('status', MatchStatus::Completed)->count())->toBe(1);
+
+    $this->post(route('open-play.board.start', $session));
+    expect(skillOnCourt($session))->toBe('BBBB');
+});
+
+it('winds down by itself at the end time', function () {
+    $session = skillSession();
+    skillStack($session, 'BBBBBBBB');
+    $session->update(['ends_at' => now()->subMinute()]);
+
+    app(OpenPlayStackService::class)->finishGame($session->fresh(), $session->resources()->sole(), 11, 4);
+    expect(skillOnCourt($session))->toBe('');
+
+    $this->get(route('open-play.display'))
+        ->assertInertia(fn (Assert $page) => $page->where('display.session.status', 'last_games'));
+
+    // Nothing would be called, so it can't be started again as it is.
+    $this->actingAs(skillStaff())->post(route('open-play.board.start', $session));
+    expect($session->fresh()->boardPhase())->toBe(OpenPlayBoardStatus::LastGames);
+});
+
+it('ends the session only once games are finished or called off, and keeps the results', function () {
+    $session = skillSession();
+    skillStack($session, 'BBBBBBBB');
+    $service = app(OpenPlayStackService::class);
+    $service->finishGame($session, $session->resources()->sole(), 11, 4);
+    $this->actingAs(skillStaff());
+
+    $this->post(route('open-play.board.end', $session));
+    expect($session->fresh()->board_status)->toBe(OpenPlayBoardStatus::Live);
+
+    $this->post(route('open-play.board.end', $session), ['call_off' => true]);
+    expect($session->fresh()->board_status)->toBe(OpenPlayBoardStatus::Ended)
+        ->and($session->stackEntries()->where('status', '!=', OpenPlayStackStatus::SittingOut)->count())->toBe(0)
+        ->and($session->stackGames()->where('status', MatchStatus::Completed)->count())->toBe(1)
+        ->and($session->stackGames()->where('status', MatchStatus::Cancelled)->count())->toBe(1);
+
+    $this->get(route('open-play.display'))->assertInertia(fn (Assert $page) => $page
+        ->where('display.session.status', 'ended')
+        ->has('display.queue', 0)
+        ->has('display.games', 1)
+        ->has('display.leaderboards.session', 4));
+});
+
+it('keeps starting and ending to staff', function () {
+    $session = skillSession();
+    $member = User::factory()->create(['email_verified_at' => now()]);
+    $member->assignRole(RoleEnum::Player->value);
+
+    $this->actingAs($member)->post(route('open-play.board.end', $session), ['call_off' => true]);
+    $this->actingAs($member)->post(route('open-play.board.last-games', $session));
+
+    expect($session->fresh()->board_status)->toBe(OpenPlayBoardStatus::Live);
 });

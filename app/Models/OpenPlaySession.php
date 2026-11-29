@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\BracketGenerationMode;
+use App\Enums\OpenPlayBoardStatus;
 use App\Enums\OpenPlayFormat;
 use App\Enums\PaymentStatus;
 use App\Enums\TeamSize;
@@ -35,6 +36,8 @@ use Illuminate\Support\Carbon;
  * @property bool $bracket_visible
  * @property string $skill_level
  * @property TeamSize $team_size
+ * @property OpenPlayBoardStatus $board_status
+ * @property Carbon|null $board_started_at
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -54,6 +57,8 @@ use Illuminate\Support\Carbon;
     'bracket_visible',
     'skill_level',
     'team_size',
+    'board_status',
+    'board_started_at',
 ])]
 class OpenPlaySession extends Model
 {
@@ -64,6 +69,10 @@ class OpenPlaySession extends Model
     public const SELF_STACK_OPENS_MINUTES = 60;
 
     protected $appends = ['is_registration_closed'];
+
+    protected $attributes = [
+        'board_status' => OpenPlayBoardStatus::NotStarted->value,
+    ];
 
     protected function casts(): array
     {
@@ -79,7 +88,17 @@ class OpenPlaySession extends Model
             'bracket_generation' => BracketGenerationMode::class,
             'bracket_visible' => 'boolean',
             'team_size' => TeamSize::class,
+            'board_status' => OpenPlayBoardStatus::class,
+            'board_started_at' => 'datetime',
         ];
+    }
+
+    /** Where the session is now: a live one winds down when its time is up. */
+    public function boardPhase(): OpenPlayBoardStatus
+    {
+        return $this->board_status === OpenPlayBoardStatus::Live && $this->ends_at?->isPast()
+            ? OpenPlayBoardStatus::LastGames
+            : $this->board_status;
     }
 
     /**
@@ -118,6 +137,11 @@ class OpenPlaySession extends Model
     public function acceptsSelfStacking(): bool
     {
         if (! $this->isPaddleStacking() || $this->starts_at === null) {
+            return false;
+        }
+
+        // Nobody else will be called.
+        if (in_array($this->boardPhase(), [OpenPlayBoardStatus::LastGames, OpenPlayBoardStatus::Ended], true)) {
             return false;
         }
 

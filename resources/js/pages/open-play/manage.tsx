@@ -17,7 +17,6 @@ import type { FormEvent} from 'react';
 import { useState } from 'react';
 
 import { ConfirmDialog } from '@/components/confirm-dialog';
-import { OpenPlayAnnouncementsCard } from '@/components/open-play-announcements-card';
 import { OpenPlayDisplayQrCard } from '@/components/open-play-display-qr-card';
 import {
     BracketTree,
@@ -28,6 +27,7 @@ import {
 import { OpenPlayGameLog } from '@/components/open-play-game-log';
 import { OpenPlayJoinQrCard } from '@/components/open-play-join-qr-card';
 import { OpenPlayMatchingCard } from '@/components/open-play-matching-card';
+import { OpenPlaySessionControls } from '@/components/open-play-session-controls';
 import { OpenPlayStackBoard } from '@/components/open-play-stack-board';
 import { PageHeader } from '@/components/page-header';
 import { PlayerSearchInput } from '@/components/player-search-input';
@@ -888,20 +888,13 @@ export default function OpenPlayManage({ session, stack }: Props) {
 
                 {stack ? (
                     <>
+                        <OpenPlaySessionControls sessionId={session.id} board={stack} />
                         <OpenPlayStackBoard session={session} board={stack} staff />
                         <div className="grid gap-6 xl:grid-cols-3">
                             <div className="xl:col-span-2">
                                 <OpenPlayGameLog sessionId={session.id} games={stack.games ?? []} />
                             </div>
-                            <div className="grid content-start gap-6">
-                                <OpenPlayAnnouncementsCard
-                                    sessionId={session.id}
-                                    enabled={stack.announcements ?? true}
-                                />
-                                {stack.matching && (
-                                    <OpenPlayMatchingCard sessionId={session.id} settings={stack.matching} />
-                                )}
-                            </div>
+                            {stack.matching && <OpenPlayMatchingCard sessionId={session.id} settings={stack.matching} />}
                         </div>
                     </>
                 ) : (

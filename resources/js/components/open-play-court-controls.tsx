@@ -42,7 +42,8 @@ export function OpenPlayCourtControls({ sessionId, court, board }: Props) {
 
     const playing = court.players.length > 0;
     const matching = board.matching;
-    const canChoose = !!matching?.allow_manual_assignment && (!playing || matching.allow_override);
+    const live = board.status === 'live';
+    const canChoose = !!matching?.allow_manual_assignment && (playing ? matching.allow_override : live);
     const payload = { team1_score: scores[0], team2_score: scores[1] };
 
     const options = {
@@ -103,6 +104,7 @@ export function OpenPlayCourtControls({ sessionId, court, board }: Props) {
                     {busy ? 'Saving…' : 'Game done'}
                 </Button>
             ) : (
+                live &&
                 (!matching?.auto_assign || board.nextUp.length > 0) && (
                     <Button
                         type="button"
