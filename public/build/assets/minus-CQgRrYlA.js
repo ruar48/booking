@@ -1,1 +1,0 @@
-import{I as e}from"./app-D7J7Zwg9.js";var t=e(`Minus`,[[`path`,{d:`M5 12h14`,key:`1ays0h`}]]);export{t};

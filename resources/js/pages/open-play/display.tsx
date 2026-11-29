@@ -3,6 +3,7 @@ import { Layers, QrCode as QrCodeIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 
+import { AnnouncementCaption, SoundButton, SoundSettings } from '@/components/open-play-announcer';
 import {
     CourtPanel,
     DisplayPanel,
@@ -16,6 +17,7 @@ import {
 } from '@/components/open-play-display';
 import { QrCode } from '@/components/qr-code';
 import { useNow } from '@/hooks/use-now';
+import { useOpenPlayAnnouncements } from '@/hooks/use-open-play-announcements';
 import { useOpenPlayDisplayChannel } from '@/hooks/use-open-play-display-channel';
 import { brand } from '@/lib/brand';
 import { formatDateTime } from '@/lib/format';
@@ -44,6 +46,7 @@ export default function OpenPlayDisplayPage({ level: initialLevel, display, hist
 
     usePoll(POLL_MS, { only: ['display'] });
     useOpenPlayDisplayChannel(refresh);
+    useOpenPlayAnnouncements(display);
 
     // This stays open on a TV all day: a failed refresh must not cover the
     // board with an error. It says it is reconnecting and tries again.
@@ -103,7 +106,8 @@ export default function OpenPlayDisplayPage({ level: initialLevel, display, hist
                             </p>
                         </div>
                     </div>
-                    <div className="flex items-center gap-3">
+                    <div className="flex flex-wrap items-center gap-3">
+                        <SoundButton />
                         <LiveStatus status={session?.status ?? null} online={online} />
                         <DisplayClock />
                         <button
@@ -119,6 +123,7 @@ export default function OpenPlayDisplayPage({ level: initialLevel, display, hist
                 </header>
 
                 {showQr && <DisplayQr className="2xl:hidden" />}
+                <SoundSettings display={display} />
 
                 <LevelFilter level={level} onChange={chooseLevel} />
 
@@ -178,6 +183,7 @@ export default function OpenPlayDisplayPage({ level: initialLevel, display, hist
                     </>
                 )}
             </div>
+            <AnnouncementCaption />
         </div>
     );
 }
