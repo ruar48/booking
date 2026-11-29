@@ -19,7 +19,7 @@ final readonly class OpenPlayMatchingSettings
         public bool $mixAdvancedIntermediate = true,
         /** Intermediate players may join Beginner games. */
         public bool $mixIntermediateBeginner = false,
-        /** Mix levels only when no level can fill a court on its own. */
+        /** Mix levels only when the next player's own level can't fill the court. */
         public bool $prioritizeSameLevel = true,
         /** How many skill levels one team may outweigh the other by, in total. */
         public int $maxTeamGap = 1,
@@ -29,6 +29,10 @@ final readonly class OpenPlayMatchingSettings
         public bool $allowManualAssignment = true,
         /** Staff may break the mixing rules, or replace a group already called. */
         public bool $allowOverride = true,
+        /** Call whoever has played least before whoever has waited longest. */
+        public bool $fewestGamesFirst = true,
+        /** Let players go straight back on, without resting for a game. */
+        public bool $allowBackToBack = false,
     ) {}
 
     public static function current(): self
@@ -49,6 +53,8 @@ final readonly class OpenPlayMatchingSettings
             autoAssign: (bool) ($saved['auto_assign'] ?? $defaults->autoAssign),
             allowManualAssignment: (bool) ($saved['allow_manual_assignment'] ?? $defaults->allowManualAssignment),
             allowOverride: (bool) ($saved['allow_override'] ?? $defaults->allowOverride),
+            fewestGamesFirst: (bool) ($saved['fewest_games_first'] ?? $defaults->fewestGamesFirst),
+            allowBackToBack: (bool) ($saved['allow_back_to_back'] ?? $defaults->allowBackToBack),
         );
     }
 
@@ -76,6 +82,8 @@ final readonly class OpenPlayMatchingSettings
             'auto_assign' => $this->autoAssign,
             'allow_manual_assignment' => $this->allowManualAssignment,
             'allow_override' => $this->allowOverride,
+            'fewest_games_first' => $this->fewestGamesFirst,
+            'allow_back_to_back' => $this->allowBackToBack,
         ];
     }
 }

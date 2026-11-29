@@ -21,6 +21,8 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $waiting_since
  * @property int $times_skipped
  * @property int $games_played
+ * @property int $games_credit
+ * @property int|null $rests_through_game
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -33,6 +35,8 @@ use Illuminate\Support\Carbon;
     'waiting_since',
     'times_skipped',
     'games_played',
+    'games_credit',
+    'rests_through_game',
 ])]
 class OpenPlayStackEntry extends Model
 {
@@ -44,7 +48,25 @@ class OpenPlayStackEntry extends Model
             'waiting_since' => 'datetime',
             'times_skipped' => 'integer',
             'games_played' => 'integer',
+            'games_credit' => 'integer',
+            'rests_through_game' => 'integer',
         ];
+    }
+
+    /** Games played for queueing: the real ones plus a latecomer's credit. */
+    public function queueCount(): int
+    {
+        return $this->games_played + $this->games_credit;
+    }
+
+    /**
+     * Whether the player's own last game is still the latest one.
+     *
+     * @param  int  $latestGame  The session's latest game called.
+     */
+    public function isResting(int $latestGame): bool
+    {
+        return $this->rests_through_game !== null && $this->rests_through_game >= $latestGame;
     }
 
     public function openPlaySession(): BelongsTo

@@ -14,7 +14,12 @@ use Illuminate\Support\Collection;
  *
  * Players only ever move down a level, and only one: a mixed game belongs to
  * the lower of its two levels, so the players moving down can be at most half
- * of it. Within a level the order of the line is never changed.
+ * of it. Within a level the order of the line is never changed: it arrives
+ * already sorted, and only with players who may be called.
+ *
+ * The game is built around whoever is first in line: with their own level if
+ * it can fill the court, or mixed if it can't. Only when no fair game includes
+ * them does the next person in line get to lead one.
  *
  * Every entry passed in must have its player loaded.
  */
@@ -44,19 +49,17 @@ class PaddleMatchmaker
 
         usort($candidates, fn (array $a, array $b): int => $a['order'] <=> $b['order']);
 
-        foreach ($waiting as $entry) {
-            if ($entry->times_skipped < self::MAX_SKIPS) {
-                continue;
-            }
+        [$overdue, $others] = $waiting->partition(fn (OpenPlayStackEntry $entry): bool => $entry->times_skipped >= self::MAX_SKIPS);
 
+        foreach ($overdue->concat($others) as $leader) {
             foreach ($candidates as $candidate) {
-                if (in_array($entry, $candidate['entries'], true)) {
+                if (in_array($leader, $candidate['entries'], true)) {
                     return $candidate['teams'];
                 }
             }
         }
 
-        return $candidates[0]['teams'];
+        return null;
     }
 
     /**
@@ -144,9 +147,9 @@ class PaddleMatchmaker
 
     /**
      * Every fair game the line can make up, always from the front of each
-     * level's own line. "order" sorts the best one first: same level before
-     * mixed (when that is the rule), then the most even teams, then whoever
-     * has waited longest.
+     * level's own line. "order" sorts a player's best one first: same level before
+     * mixed (when that is the rule), then the most even teams, then the
+     * fewest games played (when that is the rule), then place in line.
      *
      * @param  Collection<int, OpenPlayStackEntry>  $waiting
      * @return list<array{entries: list<OpenPlayStackEntry>, teams: array{list<OpenPlayStackEntry>, list<OpenPlayStackEntry>}, order: list<int>}>
@@ -154,6 +157,7 @@ class PaddleMatchmaker
     private function candidates(Collection $waiting, int $size, OpenPlayMatchingSettings $settings): array
     {
         $lines = [];
+        $places = $waiting->values()->mapWithKeys(fn (OpenPlayStackEntry $entry, int $place): array => [$entry->id => $place])->all();
 
         foreach (SkillLevel::cases() as $level) {
             $lines[$level->value] = $waiting
@@ -165,7 +169,7 @@ class PaddleMatchmaker
 
         foreach ($lines as $line) {
             if ($line->count() >= $size) {
-                $candidates[] = $this->candidate($line->take($size), mixed: false, settings: $settings);
+                $candidates[] = $this->candidate($line->take($size), $places, mixed: false, settings: $settings);
             }
         }
 
@@ -182,7 +186,7 @@ class PaddleMatchmaker
                 }
 
                 $group = $lines[$high->value]->take($movingDown)->concat($lines[$low->value]->take($stayers));
-                $candidate = $this->candidate($group, mixed: true, settings: $settings);
+                $candidate = $this->candidate($group, $places, mixed: true, settings: $settings);
 
                 if ($this->levelGap($candidate['teams']) <= $settings->maxTeamGap) {
                     $candidates[] = $candidate;
@@ -195,11 +199,12 @@ class PaddleMatchmaker
 
     /**
      * @param  Collection<int, OpenPlayStackEntry>  $group
+     * @param  array<int, int>  $places  Place in line, by entry id.
      * @return array{entries: list<OpenPlayStackEntry>, teams: array{list<OpenPlayStackEntry>, list<OpenPlayStackEntry>}, order: list<int>}
      */
-    private function candidate(Collection $group, bool $mixed, OpenPlayMatchingSettings $settings): array
+    private function candidate(Collection $group, array $places, bool $mixed, OpenPlayMatchingSettings $settings): array
     {
-        $entries = $group->sortBy('position')->values()->all();
+        $entries = $group->sortBy(fn (OpenPlayStackEntry $entry): int => $places[$entry->id])->values()->all();
         $teams = $this->split($entries);
 
         return [
@@ -208,7 +213,8 @@ class PaddleMatchmaker
             'order' => [
                 $settings->prioritizeSameLevel && $mixed ? 1 : 0,
                 $this->levelGap($teams),
-                ...array_map(fn (OpenPlayStackEntry $entry): int => $entry->position, $entries),
+                $settings->fewestGamesFirst ? $group->sum(fn (OpenPlayStackEntry $entry): int => $entry->queueCount()) : 0,
+                ...array_map(fn (OpenPlayStackEntry $entry): int => $places[$entry->id], $entries),
             ],
         ];
     }

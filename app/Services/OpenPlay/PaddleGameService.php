@@ -50,6 +50,14 @@ class PaddleGameService
         }
     }
 
+    /** The latest game called, not counting any called off. */
+    public function latestNumber(OpenPlaySession $session): int
+    {
+        return (int) $session->stackGames()
+            ->where('status', '!=', MatchStatus::Cancelled)
+            ->max('game_number');
+    }
+
     /** The game on a court right now. */
     public function current(OpenPlaySession $session, Resource $court): ?OpenPlayMatch
     {

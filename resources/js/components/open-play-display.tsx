@@ -206,10 +206,13 @@ export function QueueList({ queue, level }: { queue: DisplayQueuePlayer[]; level
                         <PlayerPhoto name={player.name} avatar={player.avatar} />
                         <div className="min-w-0 flex-1">
                             <p className="truncate font-semibold 2xl:text-2xl">{player.name}</p>
-                            <LevelText level={player.level} />
+                            <p className="text-xs text-slate-400 2xl:text-base">
+                                {skillLevelLabels[player.level]} · {player.gamesPlayed}{' '}
+                                {player.gamesPlayed === 1 ? 'game' : 'games'}
+                            </p>
                         </div>
                         <div className="flex flex-col items-end gap-1">
-                            <Pill tone={player.nextUp ? 'blue' : 'gray'}>{player.nextUp ? 'Next up' : 'Waiting'}</Pill>
+                            <Pill tone={player.nextUp ? 'blue' : 'gray'}>{player.nextUp ? 'Next up' : player.resting ? 'Resting' : 'Waiting'}</Pill>
                             {waited !== null && (
                                 <span className="text-xs text-slate-400 tabular-nums 2xl:text-base">
                                     {formatElapsed(waited)}

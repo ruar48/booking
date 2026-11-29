@@ -128,6 +128,7 @@ class OpenPlayDisplayService
             'queue' => $ended ? [] : array_map(fn (array $player): array => [
                 ...$this->publicPlayer($player),
                 'nextUp' => in_array($player['id'], $firstGroup, true),
+                'resting' => $player['resting'],
             ], $board['waiting']),
             'games' => array_map($this->publicGame(...), $this->games->history($session, self::RECENT_GAMES)),
             'leaderboards' => [

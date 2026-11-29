@@ -24,7 +24,17 @@ const switches: { key: Exclude<keyof MatchingSettings, 'max_team_gap'>; label: s
     {
         key: 'prioritize_same_level',
         label: 'Same level first',
-        hint: 'Mix levels only when no level can fill a court, or someone keeps being skipped.',
+        hint: "The next player in line joins a mixed game only when their own level can't fill the court.",
+    },
+    {
+        key: 'fewest_games_first',
+        label: 'Fewest games first',
+        hint: 'Whoever has played least goes first, then whoever waited longest. Latecomers start at the average. Off: arrival order.',
+    },
+    {
+        key: 'allow_back_to_back',
+        label: 'Allow back-to-back games',
+        hint: 'Off: players sit out a game after playing. Turn on when too few players are here to fill the courts.',
     },
     {
         key: 'auto_assign',

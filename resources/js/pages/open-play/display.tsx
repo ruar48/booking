@@ -161,8 +161,9 @@ export default function OpenPlayDisplayPage({ level: initialLevel, display, hist
                                 >
                                     {queue.length >= playersPerCourt && !hasNextUp && (
                                         <p className="mb-3 rounded-xl bg-white/5 px-3 py-2 text-xs text-slate-300 2xl:text-base">
-                                            Waiting for enough players of compatible levels. Everyone keeps their place in
-                                            line.
+                                            {queue.some((player) => player.resting)
+                                                ? 'Waiting for more players: those who just finished sit out a game.'
+                                                : 'Waiting for enough players of compatible levels. Everyone keeps their place in line.'}
                                         </p>
                                     )}
                                     <QueueList queue={queue} level={level} />

@@ -89,6 +89,8 @@ class OpenPlayStackService
             $stacked = $session->stackEntries()->pluck('player_id');
             $newcomers = $this->registeredPlayerIds($session, paidOnly: true)->diff($stacked)->values();
             $position = $this->nextPosition($session);
+            $players = Player::query()->whereKey($newcomers)->get()->keyBy('id');
+            $active = $this->activeEntries($session);
 
             foreach ($newcomers as $playerId) {
                 $session->stackEntries()->create([
@@ -96,6 +98,7 @@ class OpenPlayStackService
                     'status' => OpenPlayStackStatus::Waiting,
                     'position' => $position++,
                     'waiting_since' => now(),
+                    'games_credit' => $this->startingCount($active, $players->get($playerId)),
                 ]);
             }
 
@@ -197,10 +200,12 @@ class OpenPlayStackService
             }
 
             $position = $this->nextPosition($session);
+            $latestGame = $this->games->latestNumber($session);
 
             foreach ($players as $entry) {
                 $entry->update([
                     'status' => OpenPlayStackStatus::Waiting,
+                    'rests_through_game' => $latestGame,
                     'resource_id' => null,
                     'position' => $position++,
                     'waiting_since' => now(),
@@ -209,7 +214,8 @@ class OpenPlayStackService
                 ]);
             }
 
-            $this->fillCourts($session);
+            // Filling several courts at once must not bring them straight back.
+            $this->fillCourts($session, justFinished: $players->pluck('id')->all());
         });
     }
 
@@ -305,7 +311,8 @@ class OpenPlayStackService
                 $this->games->cancel($game);
             }
 
-            $chosen = $this->callablePlayers($session)->whereIn('id', $entryIds)->values();
+            $line = $this->callablePlayers($session, $settings);
+            $chosen = $line->whereIn('id', $entryIds)->values();
             $size = $session->team_size->playersPerCourt();
 
             if ($chosen->count() !== count($entryIds)) {
@@ -320,7 +327,16 @@ class OpenPlayStackService
                 throw new OpenPlayStackException($refusal);
             }
 
-            $this->putOnCourt($session, $court, $this->matchmaker->split($chosen->all()));
+            $latestGame = $this->games->latestNumber($session);
+            $resting = $chosen->first(fn (OpenPlayStackEntry $entry): bool => ! $settings->allowBackToBack && $entry->isResting($latestGame));
+
+            if ($resting !== null && ! $override) {
+                throw new OpenPlayStackException(__(':name has just played and is resting for a game.', [
+                    'name' => $resting->player->user?->name ?? __('That player'),
+                ]));
+            }
+
+            $this->putOnCourt($session, $court, $this->matchmaker->split($chosen->all()), $this->rested($session, $line, $settings));
             $this->fillCourts($session);
         });
     }
@@ -439,15 +455,24 @@ class OpenPlayStackService
 
         $settings = OpenPlayMatchingSettings::current();
         $size = $session->team_size->playersPerCourt();
-        $waiting = $byStatus->get(OpenPlayStackStatus::Waiting->value, collect());
+        $latestGame = $this->games->latestNumber($session);
+        $resting = fn (OpenPlayStackEntry $entry): bool => ! $settings->allowBackToBack && $entry->isResting($latestGame);
+
+        // The order they would be called in; players resting come after.
+        $waiting = $this->inCallingOrder($byStatus->get(OpenPlayStackStatus::Waiting->value, collect()), $settings)
+            ->sortBy(fn (OpenPlayStackEntry $entry): int => $resting($entry) ? 1 : 0)
+            ->values();
         $freeCourts = $courts->filter(fn (array $court): bool => $court['players'] === [])->count();
-        $next = $this->matchmaker->plan($this->matchable($session, $waiting), $size, max(1, $freeCourts), $settings);
+        $next = $this->matchmaker->plan($this->matchable($session, $waiting)->reject($resting)->values(), $size, max(1, $freeCourts), $settings);
 
         $board = [
             'playersPerCourt' => $size,
             'selfStackOpen' => $session->acceptsSelfStacking(),
             'courts' => $courts->values()->all(),
-            'waiting' => $waiting->map(fn (OpenPlayStackEntry $entry): array => $this->present($entry))->values()->all(),
+            'waiting' => $waiting->map(fn (OpenPlayStackEntry $entry): array => [
+                ...$this->present($entry),
+                'resting' => $resting($entry),
+            ])->values()->all(),
             // Entry ids of the groups the next free courts would get.
             'nextUp' => array_map(
                 fn (array $group): array => array_map(fn (OpenPlayStackEntry $entry): int => $entry->id, $group),
@@ -500,8 +525,15 @@ class OpenPlayStackService
             throw new OpenPlayStackException(__('That player is on court right now.'));
         }
 
+        // Level with the others, but never ahead of their own earlier count.
+        $count = max(
+            $entry->exists ? $entry->queueCount() : 0,
+            $this->startingCount($this->activeEntries($session), Player::query()->find($playerId)),
+        );
+
         $entry->fill([
             'status' => OpenPlayStackStatus::Waiting,
+            'games_credit' => $count - (int) $entry->games_played,
             'resource_id' => null,
             'position' => $this->nextPosition($session),
             'waiting_since' => now(),
@@ -512,8 +544,10 @@ class OpenPlayStackService
     /**
      * Send the next group to each free court, while the line makes up a fair
      * game — unless staff call the groups themselves.
+     *
+     * @param  list<int>  $justFinished  Entries that are to stay off this time.
      */
-    private function fillCourts(OpenPlaySession $session): void
+    private function fillCourts(OpenPlaySession $session, array $justFinished = []): void
     {
         $settings = OpenPlayMatchingSettings::current();
 
@@ -528,56 +562,67 @@ class OpenPlayStackService
             ->pluck('resource_id');
 
         foreach ($this->courts($session)->reject(fn (Resource $court): bool => $busy->contains($court->id)) as $court) {
-            if (! $this->callNextGroup($session, $court, $settings)) {
+            if (! $this->callNextGroup($session, $court, $settings, $justFinished)) {
                 return;
             }
         }
     }
 
     /**
+     * @param  list<int>  $justFinished
      * @return bool False when nobody in line makes up a fair game.
      */
-    private function callNextGroup(OpenPlaySession $session, Resource $court, OpenPlayMatchingSettings $settings): bool
+    private function callNextGroup(OpenPlaySession $session, Resource $court, OpenPlayMatchingSettings $settings, array $justFinished = []): bool
     {
-        $teams = $this->matchmaker->next($this->callablePlayers($session), $session->team_size->playersPerCourt(), $settings);
+        $line = $this->rested($session, $this->callablePlayers($session, $settings), $settings);
+
+        if (! $settings->allowBackToBack) {
+            $line = $line->whereNotIn('id', $justFinished)->values();
+        }
+
+        $teams = $this->matchmaker->next($line, $session->team_size->playersPerCourt(), $settings);
 
         if ($teams === null) {
             return false;
         }
 
-        $this->putOnCourt($session, $court, $teams);
+        $this->putOnCourt($session, $court, $teams, $line);
 
         return true;
     }
 
     /**
      * @param  array{list<OpenPlayStackEntry>, list<OpenPlayStackEntry>}  $teams
+     * @param  Collection<int, OpenPlayStackEntry>  $line  Everyone who could have been called, in order.
      */
-    private function putOnCourt(OpenPlaySession $session, Resource $court, array $teams): void
+    private function putOnCourt(OpenPlaySession $session, Resource $court, array $teams, Collection $line): void
     {
         $called = collect($teams)->flatten(1);
+        $calledIds = $called->pluck('id');
 
-        $session->stackEntries()->whereKey($called->pluck('id'))->update([
+        $session->stackEntries()->whereKey($calledIds)->update([
             'status' => OpenPlayStackStatus::Playing,
             'resource_id' => $court->id,
             'times_skipped' => 0,
         ]);
 
-        // Everyone still in line ahead of the last player called was passed over.
-        $session->stackEntries()
-            ->where('status', OpenPlayStackStatus::Waiting)
-            ->where('position', '<', $called->max('position'))
-            ->increment('times_skipped');
+        // Everyone in line ahead of the last player called was passed over.
+        $lineIds = $line->pluck('id')->values();
+        $lastPlace = (int) $lineIds->intersect($calledIds)->keys()->max();
+        $skipped = $lineIds->take($lastPlace)->diff($calledIds);
+
+        $session->stackEntries()->whereKey($skipped)->increment('times_skipped');
 
         $this->games->start($session, $court, $teams);
     }
 
     /**
-     * Who can be called right now, front of the line first.
+     * Who is here to be called, in calling order — including players resting
+     * after a game (see rested()).
      *
      * @return Collection<int, OpenPlayStackEntry>
      */
-    private function callablePlayers(OpenPlaySession $session): Collection
+    private function callablePlayers(OpenPlaySession $session, OpenPlayMatchingSettings $settings): Collection
     {
         $waiting = $session->stackEntries()
             ->with('player')
@@ -586,7 +631,78 @@ class OpenPlayStackService
             ->orderBy('id')
             ->get();
 
-        return $this->matchable($session, $waiting);
+        return $this->matchable($session, $this->inCallingOrder($waiting, $settings));
+    }
+
+    /**
+     * Fewest games first, when that is the rule, then place in line.
+     *
+     * @param  Collection<int, OpenPlayStackEntry>  $entries
+     * @return Collection<int, OpenPlayStackEntry>
+     */
+    private function inCallingOrder(Collection $entries, OpenPlayMatchingSettings $settings): Collection
+    {
+        $order = fn (OpenPlayStackEntry $entry): array => [
+            $settings->fewestGamesFirst ? $entry->queueCount() : 0,
+            $entry->position,
+            $entry->id,
+        ];
+
+        return $entries
+            ->sort(fn (OpenPlayStackEntry $a, OpenPlayStackEntry $b): int => $order($a) <=> $order($b))
+            ->values()
+            ->toBase();
+    }
+
+    /**
+     * Leaves out players who have just finished: they sit out until another
+     * game has been called.
+     *
+     * @param  Collection<int, OpenPlayStackEntry>  $line
+     * @return Collection<int, OpenPlayStackEntry>
+     */
+    private function rested(OpenPlaySession $session, Collection $line, OpenPlayMatchingSettings $settings): Collection
+    {
+        if ($settings->allowBackToBack) {
+            return $line;
+        }
+
+        $latestGame = $this->games->latestNumber($session);
+
+        return $line->reject(fn (OpenPlayStackEntry $entry): bool => $entry->isResting($latestGame))->values();
+    }
+
+    /**
+     * Players in the rotation now: waiting or on a court.
+     *
+     * @return Collection<int, OpenPlayStackEntry>
+     */
+    private function activeEntries(OpenPlaySession $session): Collection
+    {
+        return $session->stackEntries()
+            ->with('player')
+            ->whereIn('status', [OpenPlayStackStatus::Waiting, OpenPlayStackStatus::Playing])
+            ->get()
+            ->filter(fn (OpenPlayStackEntry $entry): bool => $entry->player !== null)
+            ->toBase();
+    }
+
+    /**
+     * The count someone joining the line starts from: the average of their
+     * level, or of everyone when they are the first of it. Zero at the start.
+     *
+     * @param  Collection<int, OpenPlayStackEntry>  $active
+     */
+    private function startingCount(Collection $active, ?Player $player): int
+    {
+        if ($player === null) {
+            return 0;
+        }
+
+        $sameLevel = $active->filter(fn (OpenPlayStackEntry $entry): bool => $entry->player->skillLevel() === $player->skillLevel());
+        $others = $sameLevel->isNotEmpty() ? $sameLevel : $active;
+
+        return (int) round((float) $others->avg(fn (OpenPlayStackEntry $entry): int => $entry->queueCount()));
     }
 
     /**

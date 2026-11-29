@@ -28,6 +28,8 @@ class UpdateOpenPlayMatchingRequest extends FormRequest
             'auto_assign' => ['required', 'boolean'],
             'allow_manual_assignment' => ['required', 'boolean'],
             'allow_override' => ['required', 'boolean'],
+            'fewest_games_first' => ['required', 'boolean'],
+            'allow_back_to_back' => ['required', 'boolean'],
         ];
     }
 

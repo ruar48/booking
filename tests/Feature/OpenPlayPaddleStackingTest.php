@@ -11,6 +11,7 @@ use App\Models\OpenPlayStackEntry;
 use App\Models\Player;
 use App\Models\Resource;
 use App\Models\User;
+use App\Support\OpenPlayMatchingSettings;
 use Illuminate\Support\Collection;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -107,6 +108,8 @@ it('sends the first four stacked paddles to each free court and keeps the rest i
 });
 
 it('sends finished players to the back of the line and calls the next group', function () {
+    // Six players can't fill the court again without going back-to-back.
+    OpenPlayMatchingSettings::save(['allow_back_to_back' => true]);
     $session = stackSession(courts: 1);
     [$p1, $p2, $p3, $p4, $p5, $p6] = stackRegister($session, 6)->pluck('id')->all();
     $staff = stackStaff();

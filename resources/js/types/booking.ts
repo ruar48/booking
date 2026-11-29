@@ -64,6 +64,8 @@ export type StackPlayer = {
     /** When they joined the line; null unless waiting. */
     waitingSince: string | null;
     gamesPlayed: number;
+    /** Waiting, but just finished a game: sits the next one out. */
+    resting?: boolean;
 };
 
 /** Registered but not stacked yet — staff only. */
@@ -109,6 +111,8 @@ export type MatchingSettings = {
     auto_assign: boolean;
     allow_manual_assignment: boolean;
     allow_override: boolean;
+    fewest_games_first: boolean;
+    allow_back_to_back: boolean;
 };
 
 /** A player as the public display shows them. */
@@ -122,7 +126,7 @@ export type DisplayPlayer = {
     gamesPlayed: number;
 };
 
-export type DisplayQueuePlayer = DisplayPlayer & { nextUp: boolean };
+export type DisplayQueuePlayer = DisplayPlayer & { nextUp: boolean; resting: boolean };
 
 export type DisplayCourt = {
     id: number;
@@ -176,7 +180,7 @@ export type OpenPlayStackBoard = {
     /** Whether players can stack their own paddle right now. */
     selfStackOpen: boolean;
     courts: StackCourt[];
-    /** In line, front first. */
+    /** In line, in the order they would be called. */
     waiting: StackPlayer[];
     /** Entry ids of the groups the next free courts would get. */
     nextUp: number[][];

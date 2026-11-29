@@ -81,6 +81,7 @@ export function OpenPlayStackBoard({ session, board, staff = false, myPlayerId =
                                     groupSize={groupSize}
                                     waitingCount={board.waiting.length}
                                     groupReady={nextGroup.length > 0}
+                                    someResting={board.waiting.some((player) => player.resting)}
                                     myPlayerId={myPlayerId}
                                     controls={
                                         staff ? (
@@ -237,6 +238,7 @@ function CourtCard({
     groupSize,
     waitingCount,
     groupReady,
+    someResting,
     myPlayerId,
     controls,
 }: {
@@ -245,6 +247,7 @@ function CourtCard({
     waitingCount: number;
     /** Whether the line makes up a fair game. */
     groupReady: boolean;
+    someResting: boolean;
     myPlayerId: number | null;
     /** Staff's buttons. */
     controls?: ReactNode;
@@ -292,7 +295,9 @@ function CourtCard({
                     {groupReady
                         ? 'The next group is ready.'
                         : waitingCount >= groupSize
-                          ? 'Waiting for players of compatible levels.'
+                          ? someResting
+                              ? 'Waiting for more players: those who just finished sit out a game.'
+                              : 'Waiting for players of compatible levels.'
                           : `Waiting for ${groupSize - waitingCount} more ${groupSize - waitingCount === 1 ? 'paddle' : 'paddles'} in the stack.`}
                 </p>
             )}
@@ -362,6 +367,7 @@ function PlayerRow({
                             Next up
                         </Badge>
                     )}
+                    {player.resting && <Badge variant="secondary">Resting</Badge>}
                 </p>
                 <p className="text-xs text-muted-foreground">
                     {player.gamesPlayed} {player.gamesPlayed === 1 ? 'game' : 'games'} played
@@ -491,7 +497,7 @@ export function PaddleStackingExplainer({ playersPerCourt }: { playersPerCourt: 
                         When a court frees up, the first {playersPerCourt} in the stack of the same skill level take it.
                     </li>
                     <li>If a level is short of players, the level above may fill in.</li>
-                    <li>After your game, your paddle goes to the back of the stack.</li>
+                    <li>Players with fewer games go first. After your game, you sit out at least one.</li>
                     <li>Need a break? Sit out, and stack again when you&apos;re ready.</li>
                 </ol>
             </CardContent>

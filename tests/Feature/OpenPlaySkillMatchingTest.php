@@ -169,23 +169,57 @@ it('splits a mixed group so each team has one of each', function () {
         ->and($teams[2])->toBe(['advanced', 'intermediate']);
 });
 
-it('includes a skipped player once too many groups were called past them', function () {
+it('builds the game around whoever is first in line, even if another level could fill the court', function () {
     OpenPlayMatchingSettings::save(['auto_assign' => false]);
     $session = skillSession();
-    [$advanced] = skillStack($session, 'AIIIIIIII');
-    $court = $session->resources()->sole();
-    $service = app(OpenPlayStackService::class);
+    skillStack($session, 'AIIIII');
 
-    for ($game = 0; $game < PaddleMatchmaker::MAX_SKIPS; $game++) {
-        $service->callNext($session, $court);
-        expect(skillOnCourt($session))->toBe('IIII');
-        $service->finishGame($session, $court);
-    }
+    app(OpenPlayStackService::class)->callNext($session, $session->resources()->sole());
 
-    $service->callNext($session, $court);
+    expect(skillOnCourt($session))->toBe('AIII');
+});
+
+it('calls the player first in line with the next three rather than a player who just finished', function () {
+    $session = skillSession();
+    skillStack($session, 'IIII');
+    [$marco] = skillStack($session, 'AIII');
+
+    app(OpenPlayStackService::class)->finishGame($session, $session->resources()->sole(), 11, 9);
 
     expect(skillOnCourt($session))->toBe('AIII')
-        ->and($session->stackEntries()->where('player_id', $advanced)->value('times_skipped'))->toBe(0);
+        ->and(skillWaiting($session))->toHaveCount(4)->not->toContain($marco);
+});
+
+it('keeps the first in line with their own level when it can fill the court', function () {
+    OpenPlayMatchingSettings::save(['auto_assign' => false]);
+    $session = skillSession();
+    skillStack($session, 'AIIIAAA');
+
+    app(OpenPlayStackService::class)->callNext($session, $session->resources()->sole());
+
+    expect(skillOnCourt($session))->toBe('AAAA');
+});
+
+it('moves on to the next in line when no fair game includes the first', function () {
+    $session = skillSession();
+    [$advanced] = skillStack($session, 'ABBBB');
+
+    expect(skillOnCourt($session))->toBe('BBBB')
+        ->and(skillWaiting($session))->toBe([$advanced]);
+});
+
+it('puts a player skipped too often ahead of the line', function () {
+    OpenPlayMatchingSettings::save(['auto_assign' => false]);
+    $session = skillSession();
+    $players = skillStack($session, 'IIIII');
+    $last = $session->stackEntries()->where('player_id', $players[4])->sole();
+    $last->update(['times_skipped' => PaddleMatchmaker::MAX_SKIPS]);
+    Player::query()->findOrFail($players[4])->update(['experience_level' => 'advanced']);
+
+    app(OpenPlayStackService::class)->callNext($session, $session->resources()->sole());
+
+    expect(skillOnCourt($session))->toBe('AIII')
+        ->and($last->fresh()->times_skipped)->toBe(0);
 });
 
 it('serves the level whose front player has waited longest', function () {
@@ -245,8 +279,8 @@ it('records the result, returns the players to the line and ranks them by level'
 
     expect($game->winningTeam())->toBe(1)
         ->and($game->completed_at)->not->toBeNull()
-        // The same four are the only ones waiting, so they are called again.
-        ->and($session->stackGames()->where('status', MatchStatus::InProgress)->count())->toBe(1);
+        // Nobody else is here, and the same four don't go straight back on.
+        ->and($session->stackGames()->where('status', MatchStatus::InProgress)->count())->toBe(0);
 
     $standings = app(OpenPlayLeaderboard::class)->standings($session);
 
@@ -497,4 +531,142 @@ it('picks up a level edited between taps', function () {
     $this->artisan('open-play:sync-stacks')->assertSuccessful();
 
     expect(skillOnCourt($session))->toBe('BBBB');
+});
+
+it('keeps finished players off the court until another game is called', function () {
+    $session = skillSession();
+    $players = skillStack($session, 'BBBBBBB');
+    $court = $session->resources()->sole();
+    $service = app(OpenPlayStackService::class);
+
+    // Three left in line: not enough without the four who just played.
+    $service->finishGame($session, $court, 11, 5);
+    expect(skillOnCourt($session))->toBe('');
+
+    // The eighth player completes a fresh group.
+    [$eighth] = skillStack($session, 'B');
+
+    $onCourt = $session->stackEntries()->where('status', OpenPlayStackStatus::Playing)->pluck('player_id')->all();
+    expect($onCourt)->toEqualCanonicalizing([...array_slice($players, 4), $eighth]);
+
+    // Now a game has gone ahead of the first four, and they play next.
+    $service->finishGame($session, $court, 11, 5);
+    $onCourt = $session->stackEntries()->where('status', OpenPlayStackStatus::Playing)->pluck('player_id')->all();
+    expect($onCourt)->toEqualCanonicalizing(array_slice($players, 0, 4));
+});
+
+it('does not bring finished players back on another court in the same call', function () {
+    OpenPlayMatchingSettings::save(['auto_assign' => false]);
+    $session = skillSession(courts: 2);
+    $court = $session->resources()->where('name', 'Court 1')->sole();
+    $service = app(OpenPlayStackService::class);
+
+    skillStack($session, 'BBBB');
+    $service->callNext($session, $court);
+    skillStack($session, 'IIII');
+    OpenPlayMatchingSettings::save(['auto_assign' => true]);
+
+    // Both courts are free once this game ends, but only one group is rested.
+    $service->finishGame($session, $court, 11, 5);
+
+    expect(skillOnCourt($session, 'Court 1'))->toBe('IIII')
+        ->and(skillOnCourt($session, 'Court 2'))->toBe('');
+});
+
+it('does not let sitting out and stacking again skip the rest', function () {
+    $session = skillSession();
+    skillStack($session, 'BBBB');
+    $service = app(OpenPlayStackService::class);
+    $service->finishGame($session, $session->resources()->sole());
+
+    $session->stackEntries()->get()->each(function (OpenPlayStackEntry $entry) use ($service, $session): void {
+        $service->sitOut($session, $entry);
+        $service->stack($session, $entry->player);
+    });
+
+    expect(skillOnCourt($session))->toBe('');
+});
+
+it('refuses a resting player picked by staff unless they override', function () {
+    $session = skillSession();
+    skillStack($session, 'BBBB');
+    $court = $session->resources()->sole();
+    app(OpenPlayStackService::class)->finishGame($session, $court);
+    $ids = $session->stackEntries()->pluck('id')->all();
+    $this->actingAs(skillStaff());
+
+    $this->post(route('open-play.courts.assign', [$session, $court]), ['entry_ids' => $ids, 'override' => false]);
+    expect(skillOnCourt($session))->toBe('');
+
+    $this->post(route('open-play.courts.assign', [$session, $court]), ['entry_ids' => $ids, 'override' => true]);
+    expect(skillOnCourt($session))->toBe('BBBB');
+});
+
+it('calls whoever has played least before whoever has waited longest', function () {
+    OpenPlayMatchingSettings::save(['auto_assign' => false]);
+    $session = skillSession();
+    $players = skillStack($session, 'IIIII');
+
+    // Everyone's place in line is the order above; the first has played most.
+    foreach ([3, 1, 2, 2, 1] as $index => $games) {
+        $session->stackEntries()->where('player_id', $players[$index])->update(['games_played' => $games]);
+    }
+
+    app(OpenPlayStackService::class)->callNext($session, $session->resources()->sole());
+    expect(skillWaiting($session))->toBe([$players[0]]);
+});
+
+it('goes by arrival alone when fewest games first is off', function () {
+    OpenPlayMatchingSettings::save(['auto_assign' => false, 'fewest_games_first' => false]);
+    $session = skillSession();
+    $players = skillStack($session, 'IIIII');
+    $session->stackEntries()->where('player_id', $players[0])->update(['games_played' => 3]);
+
+    app(OpenPlayStackService::class)->callNext($session, $session->resources()->sole());
+    expect(skillWaiting($session))->toBe([$players[4]]);
+});
+
+it('starts a latecomer at the average of their level', function (array $played, int $expected) {
+    OpenPlayMatchingSettings::save(['auto_assign' => false]);
+    $session = skillSession();
+    $players = skillStack($session, str_repeat('I', count($played)).'B');
+
+    foreach ($played as $index => $games) {
+        $session->stackEntries()->where('player_id', $players[$index])->update(['games_played' => $games]);
+    }
+
+    [$latecomer] = skillStack($session, 'I');
+    $entry = $session->stackEntries()->where('player_id', $latecomer)->sole();
+
+    expect($entry->queueCount())->toBe($expected)
+        // Only the order is affected: they have played nothing.
+        ->and($entry->games_played)->toBe(0);
+})->with([
+    'session just started' => [[0, 0, 0], 0],
+    'even average' => [[1, 2, 2, 3], 2],
+    'rounded' => [[2, 3, 3], 3],
+    'half rounds up' => [[2, 3], 3],
+]);
+
+it('gives no make-up games after a break, and never lowers a count', function () {
+    OpenPlayMatchingSettings::save(['auto_assign' => false]);
+    $session = skillSession();
+    $players = skillStack($session, 'IIII');
+    $service = app(OpenPlayStackService::class);
+    $set = fn (int $player, int $games) => $session->stackEntries()->where('player_id', $player)->update(['games_played' => $games]);
+
+    foreach ([1, 4, 3, 3] as $index => $games) {
+        $set($players[$index], $games);
+    }
+
+    $back = function (int $player) use ($service, $session): int {
+        $service->sitOut($session, $session->stackEntries()->where('player_id', $player)->sole());
+        $service->stack($session, Player::query()->findOrFail($player));
+
+        return $session->stackEntries()->where('player_id', $player)->sole()->queueCount();
+    };
+
+    // The others average 3.33.
+    expect($back($players[0]))->toBe(3)
+        ->and($back($players[1]))->toBe(4);
 });

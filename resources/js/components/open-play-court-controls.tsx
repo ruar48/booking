@@ -103,7 +103,7 @@ export function OpenPlayCourtControls({ sessionId, court, board }: Props) {
                     {busy ? 'Saving…' : 'Game done'}
                 </Button>
             ) : (
-                !matching?.auto_assign && (
+                (!matching?.auto_assign || board.nextUp.length > 0) && (
                     <Button
                         type="button"
                         className="w-full"
@@ -188,7 +188,10 @@ function ChoosePlayersDialog({ sessionId, court, board, onClose }: Props & { onC
                                         disabled={!picked && full}
                                         onCheckedChange={() => toggle(player.id)}
                                     />
-                                    <span className="min-w-0 flex-1 truncate">{player.name}</span>
+                                    <span className="min-w-0 flex-1 truncate">
+                                        {player.name}
+                                        {player.resting && <span className="text-muted-foreground"> · resting</span>}
+                                    </span>
                                     <SkillLevelBadge level={player.skillLevel} />
                                 </Label>
                             </li>
@@ -199,7 +202,7 @@ function ChoosePlayersDialog({ sessionId, court, board, onClose }: Props & { onC
                 {!playing && board.matching?.allow_override && (
                     <Label className="flex items-center gap-2 font-normal">
                         <Checkbox checked={override} onCheckedChange={(checked) => setOverride(checked === true)} />
-                        Override the mixing rules
+                        Override the mixing and rest rules
                     </Label>
                 )}
 
