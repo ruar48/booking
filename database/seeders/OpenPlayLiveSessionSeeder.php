@@ -50,22 +50,51 @@ class OpenPlayLiveSessionSeeder extends Seeder
         6 => [[11, 5], null],
     ];
 
-    /** In the order they arrived. */
-    private const PLAYERS = [
-        ['Sarah Mendoza', SkillLevel::Beginner],
-        ['Alex Perez', SkillLevel::Advanced],
-        ['Mike Torres', SkillLevel::Beginner],
-        ['Emily Reyes', SkillLevel::Intermediate],
-        ['David Kalaw', SkillLevel::Beginner],
-        ['Chris Domingo', SkillLevel::Intermediate],
-        ['Rosa Lim', SkillLevel::Beginner],
-        ['Jessica Lopez', SkillLevel::Advanced],
-        ['Anna Santos', SkillLevel::Intermediate],
-        ['Paolo Cruz', SkillLevel::Intermediate],
-        ['Bea Villanueva', SkillLevel::Beginner],
-        ['Marco Aquino', SkillLevel::Advanced],
-        ['Liza Navarro', SkillLevel::Intermediate],
-        ['Juan Castillo', SkillLevel::Beginner],
+    /**
+     * Who arrived when (minutes ago), in order. The later waves join at the
+     * average count of their level.
+     */
+    private const ARRIVALS = [
+        self::STARTED_MINUTES_AGO => [
+            ['Sarah Mendoza', SkillLevel::Beginner],
+            ['Alex Perez', SkillLevel::Advanced],
+            ['Mike Torres', SkillLevel::Beginner],
+            ['Emily Reyes', SkillLevel::Intermediate],
+            ['David Kalaw', SkillLevel::Beginner],
+            ['Chris Domingo', SkillLevel::Intermediate],
+            ['Rosa Lim', SkillLevel::Beginner],
+            ['Jessica Lopez', SkillLevel::Advanced],
+            ['Anna Santos', SkillLevel::Intermediate],
+            ['Paolo Cruz', SkillLevel::Intermediate],
+            ['Bea Villanueva', SkillLevel::Beginner],
+            ['Marco Aquino', SkillLevel::Advanced],
+            ['Liza Navarro', SkillLevel::Intermediate],
+            ['Juan Castillo', SkillLevel::Beginner],
+        ],
+        40 => [
+            ['Carlo Bautista', SkillLevel::Intermediate],
+            ['Grace Tan', SkillLevel::Beginner],
+            ['Nico Ramirez', SkillLevel::Advanced],
+            ['Hannah Flores', SkillLevel::Beginner],
+            ['Miguel Garcia', SkillLevel::Intermediate],
+            ['Trisha Ocampo', SkillLevel::Intermediate],
+            ['Ramon Dizon', SkillLevel::Beginner],
+            ['Katrina Salazar', SkillLevel::Advanced],
+            ['Jolo Pascual', SkillLevel::Beginner],
+            ['Denise Chua', SkillLevel::Intermediate],
+        ],
+        15 => [
+            ['Enzo Fernandez', SkillLevel::Advanced],
+            ['Mia Gonzales', SkillLevel::Beginner],
+            ['Ryan Soriano', SkillLevel::Intermediate],
+            ['Ella Mercado', SkillLevel::Beginner],
+            ['Vince Padilla', SkillLevel::Advanced],
+            ['Camille Yap', SkillLevel::Intermediate],
+            ['Leo Manalo', SkillLevel::Beginner],
+            ['Patricia Uy', SkillLevel::Beginner],
+            ['Gab Tolentino', SkillLevel::Advanced],
+            ['Sofia Ilagan', SkillLevel::Intermediate],
+        ],
     ];
 
     public function run(OpenPlayStackService $stackService): void
@@ -87,15 +116,6 @@ class OpenPlayLiveSessionSeeder extends Seeder
         $session = $this->freshSession();
         $session->resources()->sync($courts->modelKeys());
 
-        foreach (self::PLAYERS as [$name, $level]) {
-            OpenPlayRegistration::query()->create([
-                'open_play_session_id' => $session->id,
-                'player_id' => $this->player($name, $level)->id,
-                'payment_status' => PaymentStatus::Paid,
-                'amount' => 0,
-            ]);
-        }
-
         $this->playEvening($stackService, $session, $courts->all());
 
         $this->command?->info('Live session ready: '.route('open-play.display'));
@@ -111,20 +131,27 @@ class OpenPlayLiveSessionSeeder extends Seeder
     private function playEvening(OpenPlayStackService $stackService, OpenPlaySession $session, array $courts): void
     {
         $now = now();
+        $times = array_unique([...array_keys(self::ARRIVALS), ...array_keys(self::ROUNDS)]);
+        rsort($times);
 
         try {
-            Date::setTestNow($now->subMinutes(self::STARTED_MINUTES_AGO));
-            $stackService->stackEveryone($session);
-
-            foreach (self::ROUNDS as $minutesAgo => $scores) {
+            foreach ($times as $minutesAgo) {
                 Date::setTestNow($now->subMinutes($minutesAgo));
+                $this->arrive($stackService, $session, self::ARRIVALS[$minutesAgo] ?? []);
 
-                foreach ($courts as $index => $court) {
-                    // Free when nobody compatible is waiting, or when staff
-                    // turned automatic calling off.
-                    if ($this->inPlay($session, $court)) {
-                        $stackService->finishGame($session, $court, $scores[$index][0] ?? null, $scores[$index][1] ?? null);
-                    }
+                $scores = self::ROUNDS[$minutesAgo] ?? null;
+
+                if ($scores === null) {
+                    continue;
+                }
+
+                // Courts are free when nobody compatible is waiting, or when
+                // staff turned automatic calling off. Picked before the first
+                // game ends: that may call a new group to another court.
+                $playing = array_filter($courts, fn (Resource $court): bool => $this->inPlay($session, $court));
+
+                foreach ($playing as $index => $court) {
+                    $stackService->finishGame($session, $court, $scores[$index][0] ?? null, $scores[$index][1] ?? null);
                 }
             }
         } finally {
@@ -134,6 +161,29 @@ class OpenPlayLiveSessionSeeder extends Seeder
         if ($this->inPlay($session, $courts[0])) {
             $stackService->updateScore($session, $courts[0], 7, 5);
         }
+    }
+
+    /**
+     * Registers these players and stacks their paddles.
+     *
+     * @param  list<array{string, SkillLevel}>  $players
+     */
+    private function arrive(OpenPlayStackService $stackService, OpenPlaySession $session, array $players): void
+    {
+        if ($players === []) {
+            return;
+        }
+
+        foreach ($players as [$name, $level]) {
+            OpenPlayRegistration::query()->create([
+                'open_play_session_id' => $session->id,
+                'player_id' => $this->player($name, $level)->id,
+                'payment_status' => PaymentStatus::Paid,
+                'amount' => 0,
+            ]);
+        }
+
+        $stackService->stackEveryone($session);
     }
 
     private function inPlay(OpenPlaySession $session, Resource $court): bool
@@ -157,7 +207,7 @@ class OpenPlayLiveSessionSeeder extends Seeder
             'location' => 'Test venue',
             // Free, so nothing is added to the revenue reports.
             'price_per_player' => 0,
-            'max_players' => 32,
+            'max_players' => 40,
             'skill_level' => 'all_levels',
             'format' => OpenPlayFormat::PaddleStacking,
             'bracket_format' => null,
