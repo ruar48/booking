@@ -55,7 +55,8 @@ function stackSession(int $courts = 1, TeamSize $teamSize = TeamSize::Doubles, a
 function stackRegister(OpenPlaySession $session, int $count, PaymentStatus $status = PaymentStatus::Paid): Collection
 {
     return collect(range(1, $count))->map(function () use ($session, $status): Player {
-        $player = Player::factory()->create();
+        // One level throughout: these tests are about arrival order.
+        $player = Player::factory()->create(['experience_level' => 'beginner']);
 
         OpenPlayRegistration::query()->create([
             'open_play_session_id' => $session->id,

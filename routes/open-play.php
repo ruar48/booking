@@ -4,6 +4,7 @@ use App\Http\Controllers\OpenPlay\OpenPlayBracketController;
 use App\Http\Controllers\OpenPlay\OpenPlayBracketMatchController;
 use App\Http\Controllers\OpenPlay\OpenPlayController;
 use App\Http\Controllers\OpenPlay\OpenPlayMatchController;
+use App\Http\Controllers\OpenPlay\OpenPlayMatchingController;
 use App\Http\Controllers\OpenPlay\OpenPlayRegistrationController;
 use App\Http\Controllers\OpenPlay\OpenPlayStackController;
 use App\Http\Controllers\OpenPlay\OpenPlayTargetScoreController;
@@ -29,6 +30,11 @@ Route::prefix('open-play/{open_play}')->name('open-play.')->group(function () {
     Route::post('stack/everyone', [OpenPlayStackController::class, 'storeEveryone'])->name('stack.everyone');
     Route::delete('stack/{stackEntry}', [OpenPlayStackController::class, 'destroy'])->scopeBindings()->name('stack.destroy');
     Route::post('courts/{resource}/finish', [OpenPlayStackController::class, 'finish'])->scopeBindings()->name('courts.finish');
+    Route::patch('courts/{resource}/score', [OpenPlayStackController::class, 'score'])->scopeBindings()->name('courts.score');
+    Route::post('courts/{resource}/call', [OpenPlayStackController::class, 'call'])->scopeBindings()->name('courts.call');
+    Route::post('courts/{resource}/assign', [OpenPlayStackController::class, 'assign'])->scopeBindings()->name('courts.assign');
+    Route::patch('stack-games/{stackGame}/result', [OpenPlayStackController::class, 'result'])->scopeBindings()->name('stack-games.result');
+    Route::put('matching', [OpenPlayMatchingController::class, 'update'])->name('matching.update');
 });
 
 Route::delete('open-play-registrations/{registration}', [OpenPlayRegistrationController::class, 'destroy'])->name('open-play.registrations.destroy');

@@ -178,9 +178,16 @@ class OpenPlaySession extends Model
         return $this->hasMany(OpenPlayRegistration::class);
     }
 
+    /** Bracket matches. Paddle-stacking games are in stackGames(). */
     public function matches(): HasMany
     {
-        return $this->hasMany(OpenPlayMatch::class);
+        return $this->hasMany(OpenPlayMatch::class)->whereNull('game_number');
+    }
+
+    /** Games played in a paddle-stacking session. */
+    public function stackGames(): HasMany
+    {
+        return $this->hasMany(OpenPlayMatch::class)->whereNotNull('game_number');
     }
 
     public function resources(): BelongsToMany

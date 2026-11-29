@@ -88,6 +88,12 @@ class AppServiceProvider extends ServiceProvider
                 return Limit::none();
             }
 
+            // Every phone at the venue keeps this open on the same Wi-Fi, so
+            // it gets its own, larger budget (the page itself is cached).
+            if ($request->routeIs('open-play.display')) {
+                return Limit::perMinute(1200)->by('flood|display|'.$request->ip());
+            }
+
             // Generous: a whole venue or mobile carrier can share one IP.
             return Limit::perMinute(300)->by('flood|'.$request->ip());
         });
@@ -95,7 +101,8 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('web', function (Request $request) {
             $user = $request->user();
 
-            if ($request->is('webhooks/*') || ($user?->isVenueAdmin() ?? false)) {
+            // The live display is budgeted by "flood" alone.
+            if ($request->is('webhooks/*') || $request->routeIs('open-play.display') || ($user?->isVenueAdmin() ?? false)) {
                 return Limit::none();
             }
 

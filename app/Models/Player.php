@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\SkillLevel;
 use Database\Factories\PlayerFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Casts\Attribute;
@@ -66,6 +67,12 @@ class Player extends Model
         return Attribute::make(
             get: fn (): ?int => $this->birthdate?->age,
         )->shouldCache();
+    }
+
+    /** The open play group this player's registered level puts them in. */
+    public function skillLevel(): SkillLevel
+    {
+        return SkillLevel::fromExperience($this->experience_level);
     }
 
     public function user(): BelongsTo

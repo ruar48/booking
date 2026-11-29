@@ -34,6 +34,7 @@ class RunScheduledTasksOnRequest
     private const TASKS = [
         'cancel-unpaid' => ['seconds' => 60, 'command' => 'bookings:cancel-unpaid', 'parameters' => []],
         'mark-completed' => ['seconds' => 300, 'command' => 'bookings:mark-completed', 'parameters' => []],
+        'sync-stacks' => ['seconds' => 300, 'command' => 'open-play:sync-stacks', 'parameters' => []],
         // Bounded so a web worker is never tied up for long; whatever is left
         // is picked up by the next run.
         'queue' => ['seconds' => 60, 'command' => 'queue:work', 'parameters' => [

@@ -4,7 +4,12 @@ namespace App\Http\Controllers\OpenPlay;
 
 use App\Exceptions\OpenPlayStackException;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\OpenPlay\AssignPaddleCourtRequest;
+use App\Http\Requests\OpenPlay\FinishPaddleGameRequest;
+use App\Http\Requests\OpenPlay\PaddleLiveScoreRequest;
+use App\Http\Requests\OpenPlay\PaddleResultRequest;
 use App\Http\Requests\OpenPlay\StackOpenPlayPlayerRequest;
+use App\Models\OpenPlayMatch;
 use App\Models\OpenPlaySession;
 use App\Models\OpenPlayStackEntry;
 use App\Models\Player;
@@ -64,13 +69,45 @@ class OpenPlayStackController extends Controller
         );
     }
 
-    public function finish(OpenPlaySession $open_play, Resource $resource): RedirectResponse
+    public function finish(FinishPaddleGameRequest $request, OpenPlaySession $open_play, Resource $resource): RedirectResponse
+    {
+        return $this->attempt(
+            fn () => $this->stackService->finishGame($open_play, $resource, $request->team1Score(), $request->team2Score()),
+            __('Game on :court finished.', ['court' => $resource->name]),
+        );
+    }
+
+    public function score(PaddleLiveScoreRequest $request, OpenPlaySession $open_play, Resource $resource): RedirectResponse
+    {
+        return $this->attempt(
+            fn () => $this->stackService->updateScore($open_play, $resource, $request->integer('team1_score'), $request->integer('team2_score')),
+            __('Score updated.'),
+        );
+    }
+
+    public function call(OpenPlaySession $open_play, Resource $resource): RedirectResponse
     {
         $this->authorize('update', $open_play);
 
         return $this->attempt(
-            fn () => $this->stackService->finishGame($open_play, $resource),
-            __(':court is free — next group called.', ['court' => $resource->name]),
+            fn () => $this->stackService->callNext($open_play, $resource),
+            __('Next group called to :court.', ['court' => $resource->name]),
+        );
+    }
+
+    public function assign(AssignPaddleCourtRequest $request, OpenPlaySession $open_play, Resource $resource): RedirectResponse
+    {
+        return $this->attempt(
+            fn () => $this->stackService->assign($open_play, $resource, $request->entryIds(), $request->boolean('override')),
+            __('Players assigned to :court.', ['court' => $resource->name]),
+        );
+    }
+
+    public function result(PaddleResultRequest $request, OpenPlaySession $open_play, OpenPlayMatch $stackGame): RedirectResponse
+    {
+        return $this->attempt(
+            fn () => $this->stackService->correctResult($open_play, $stackGame, $request->integer('team1_score'), $request->integer('team2_score')),
+            __('Result saved.'),
         );
     }
 

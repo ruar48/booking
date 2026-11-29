@@ -1,0 +1,250 @@
+<?php
+
+namespace App\Services\OpenPlay;
+
+use App\Enums\SkillLevel;
+use App\Models\OpenPlayStackEntry;
+use App\Support\OpenPlayMatchingSettings;
+use Illuminate\Support\Collection;
+
+/**
+ * Decides who from the paddle stack plays together, and on which team. Reads
+ * the line it is given and changes nothing: OpenPlayStackService owns the
+ * queue and the courts.
+ *
+ * Players only ever move down a level, and only one: a mixed game belongs to
+ * the lower of its two levels, so the players moving down can be at most half
+ * of it. Within a level the order of the line is never changed.
+ *
+ * Every entry passed in must have its player loaded.
+ */
+class PaddleMatchmaker
+{
+    /**
+     * How many groups may be called past a waiting player before the next
+     * game they are allowed to play in has to include them.
+     */
+    public const MAX_SKIPS = 3;
+
+    /**
+     * The group to call next, split into its two teams, or null when nobody
+     * in line makes up a fair game.
+     *
+     * @param  Collection<int, OpenPlayStackEntry>  $waiting  Front of the line first.
+     * @param  int  $size  Players per court.
+     * @return array{list<OpenPlayStackEntry>, list<OpenPlayStackEntry>}|null
+     */
+    public function next(Collection $waiting, int $size, OpenPlayMatchingSettings $settings): ?array
+    {
+        $candidates = $this->candidates($waiting, $size, $settings);
+
+        if ($candidates === []) {
+            return null;
+        }
+
+        usort($candidates, fn (array $a, array $b): int => $a['order'] <=> $b['order']);
+
+        foreach ($waiting as $entry) {
+            if ($entry->times_skipped < self::MAX_SKIPS) {
+                continue;
+            }
+
+            foreach ($candidates as $candidate) {
+                if (in_array($entry, $candidate['entries'], true)) {
+                    return $candidate['teams'];
+                }
+            }
+        }
+
+        return $candidates[0]['teams'];
+    }
+
+    /**
+     * The groups that would be called if this many courts came free now.
+     *
+     * @param  Collection<int, OpenPlayStackEntry>  $waiting  Front of the line first.
+     * @return list<list<OpenPlayStackEntry>>
+     */
+    public function plan(Collection $waiting, int $size, int $courts, OpenPlayMatchingSettings $settings): array
+    {
+        $groups = [];
+
+        while (count($groups) < $courts && ($teams = $this->next($waiting, $size, $settings)) !== null) {
+            $group = array_merge(...$teams);
+            $groups[] = $group;
+            $waiting = $waiting->reject(fn (OpenPlayStackEntry $entry): bool => in_array($entry, $group, true))->values();
+        }
+
+        return $groups;
+    }
+
+    /**
+     * Why staff may not put these players on a court together, or null when
+     * they may. An override lifts the mixing rules, but never the last one:
+     * Advanced players and Beginners don't share a game.
+     *
+     * @param  list<OpenPlayStackEntry>  $entries
+     */
+    public function refusal(array $entries, OpenPlayMatchingSettings $settings, bool $override): ?string
+    {
+        $ranks = array_map(fn (OpenPlayStackEntry $entry): int => $this->level($entry)->rank(), $entries);
+        $top = max($ranks);
+        $bottom = min($ranks);
+
+        if ($top - $bottom > 1) {
+            return __('Advanced players can never be placed in a game with Beginners.');
+        }
+
+        if ($override || $top === $bottom) {
+            return null;
+        }
+
+        [$high, $low] = $bottom === SkillLevel::Intermediate->rank()
+            ? [SkillLevel::Advanced, SkillLevel::Intermediate]
+            : [SkillLevel::Intermediate, SkillLevel::Beginner];
+
+        if (! $this->mixes($high, $settings)) {
+            return __(':high and :low mixing is turned off.', ['high' => $high->label(), 'low' => $low->label()]);
+        }
+
+        if (count(array_keys($ranks, $top, true)) > intdiv(count($ranks), 2)) {
+            return __('That would move :low players up into a :high game.', ['high' => $high->label(), 'low' => $low->label()]);
+        }
+
+        if ($this->levelGap($this->split($entries)) > $settings->maxTeamGap) {
+            return __('Those teams are too uneven.');
+        }
+
+        return null;
+    }
+
+    /**
+     * The fairest two teams from a group: closest by skill level, then by
+     * skill rating.
+     *
+     * @param  list<OpenPlayStackEntry>  $entries
+     * @return array{list<OpenPlayStackEntry>, list<OpenPlayStackEntry>}
+     */
+    public function split(array $entries): array
+    {
+        if (count($entries) !== 4) {
+            $half = intdiv(count($entries), 2);
+
+            return [array_slice($entries, 0, $half), array_slice($entries, $half)];
+        }
+
+        [$a, $b, $c, $d] = $entries;
+        $splits = [[[$a, $b], [$c, $d]], [[$a, $c], [$b, $d]], [[$a, $d], [$b, $c]]];
+
+        usort($splits, fn (array $one, array $two): int => [$this->levelGap($one), $this->ratingGap($one)]
+            <=> [$this->levelGap($two), $this->ratingGap($two)]);
+
+        return $splits[0];
+    }
+
+    /**
+     * Every fair game the line can make up, always from the front of each
+     * level's own line. "order" sorts the best one first: same level before
+     * mixed (when that is the rule), then the most even teams, then whoever
+     * has waited longest.
+     *
+     * @param  Collection<int, OpenPlayStackEntry>  $waiting
+     * @return list<array{entries: list<OpenPlayStackEntry>, teams: array{list<OpenPlayStackEntry>, list<OpenPlayStackEntry>}, order: list<int>}>
+     */
+    private function candidates(Collection $waiting, int $size, OpenPlayMatchingSettings $settings): array
+    {
+        $lines = [];
+
+        foreach (SkillLevel::cases() as $level) {
+            $lines[$level->value] = $waiting
+                ->filter(fn (OpenPlayStackEntry $entry): bool => $this->level($entry) === $level)
+                ->values();
+        }
+
+        $candidates = [];
+
+        foreach ($lines as $line) {
+            if ($line->count() >= $size) {
+                $candidates[] = $this->candidate($line->take($size), mixed: false, settings: $settings);
+            }
+        }
+
+        foreach ([[SkillLevel::Advanced, SkillLevel::Intermediate], [SkillLevel::Intermediate, SkillLevel::Beginner]] as [$high, $low]) {
+            if (! $this->mixes($high, $settings)) {
+                continue;
+            }
+
+            for ($movingDown = 1; $movingDown <= intdiv($size, 2); $movingDown++) {
+                $stayers = $size - $movingDown;
+
+                if ($lines[$high->value]->count() < $movingDown || $lines[$low->value]->count() < $stayers) {
+                    continue;
+                }
+
+                $group = $lines[$high->value]->take($movingDown)->concat($lines[$low->value]->take($stayers));
+                $candidate = $this->candidate($group, mixed: true, settings: $settings);
+
+                if ($this->levelGap($candidate['teams']) <= $settings->maxTeamGap) {
+                    $candidates[] = $candidate;
+                }
+            }
+        }
+
+        return $candidates;
+    }
+
+    /**
+     * @param  Collection<int, OpenPlayStackEntry>  $group
+     * @return array{entries: list<OpenPlayStackEntry>, teams: array{list<OpenPlayStackEntry>, list<OpenPlayStackEntry>}, order: list<int>}
+     */
+    private function candidate(Collection $group, bool $mixed, OpenPlayMatchingSettings $settings): array
+    {
+        $entries = $group->sortBy('position')->values()->all();
+        $teams = $this->split($entries);
+
+        return [
+            'entries' => $entries,
+            'teams' => $teams,
+            'order' => [
+                $settings->prioritizeSameLevel && $mixed ? 1 : 0,
+                $this->levelGap($teams),
+                ...array_map(fn (OpenPlayStackEntry $entry): int => $entry->position, $entries),
+            ],
+        ];
+    }
+
+    /** Whether players of this level may move down a level to play. */
+    private function mixes(SkillLevel $high, OpenPlayMatchingSettings $settings): bool
+    {
+        return match ($high) {
+            SkillLevel::Advanced => $settings->mixAdvancedIntermediate,
+            SkillLevel::Intermediate => $settings->mixIntermediateBeginner,
+            SkillLevel::Beginner => false,
+        };
+    }
+
+    /**
+     * @param  array{list<OpenPlayStackEntry>, list<OpenPlayStackEntry>}  $teams
+     */
+    private function levelGap(array $teams): int
+    {
+        $sum = fn (array $team): int => array_sum(array_map(fn (OpenPlayStackEntry $entry): int => $this->level($entry)->rank(), $team));
+
+        return abs($sum($teams[0]) - $sum($teams[1]));
+    }
+
+    /**
+     * @param  array{list<OpenPlayStackEntry>, list<OpenPlayStackEntry>}  $teams
+     */
+    private function ratingGap(array $teams): int
+    {
+        $sum = fn (array $team): int => array_sum(array_map(fn (OpenPlayStackEntry $entry): int => (int) $entry->player->skill_rating, $team));
+
+        return abs($sum($teams[0]) - $sum($teams[1]));
+    }
+
+    private function level(OpenPlayStackEntry $entry): SkillLevel
+    {
+        return $entry->player->skillLevel();
+    }
+}

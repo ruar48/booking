@@ -1,10 +1,10 @@
 import HomeController from './HomeController'
 import FaqController from './FaqController'
 import LegalController from './LegalController'
+import OpenPlay from './OpenPlay'
 import PaymongoWebhookController from './PaymongoWebhookController'
 import MessengerWebhookController from './MessengerWebhookController'
 import ResourceBookingController from './ResourceBookingController'
-import OpenPlay from './OpenPlay'
 import Rental from './Rental'
 import NotificationController from './NotificationController'
 import DashboardController from './DashboardController'
@@ -22,10 +22,10 @@ const Controllers = {
     HomeController: Object.assign(HomeController, HomeController),
 FaqController: Object.assign(FaqController, FaqController),
 LegalController: Object.assign(LegalController, LegalController),
+OpenPlay: Object.assign(OpenPlay, OpenPlay),
 PaymongoWebhookController: Object.assign(PaymongoWebhookController, PaymongoWebhookController),
 MessengerWebhookController: Object.assign(MessengerWebhookController, MessengerWebhookController),
 ResourceBookingController: Object.assign(ResourceBookingController, ResourceBookingController),
-OpenPlay: Object.assign(OpenPlay, OpenPlay),
 Rental: Object.assign(Rental, Rental),
 NotificationController: Object.assign(NotificationController, NotificationController),
 DashboardController: Object.assign(DashboardController, DashboardController),

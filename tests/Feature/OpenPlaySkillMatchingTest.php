@@ -1,0 +1,498 @@
+<?php
+
+use App\Enums\MatchStatus;
+use App\Enums\OpenPlayStackStatus;
+use App\Enums\PaymentStatus;
+use App\Enums\Role as RoleEnum;
+use App\Enums\TeamSize;
+use App\Models\OpenPlayMatch;
+use App\Models\OpenPlayRegistration;
+use App\Models\OpenPlaySession;
+use App\Models\OpenPlayStackEntry;
+use App\Models\Player;
+use App\Models\Resource;
+use App\Models\User;
+use App\Services\OpenPlay\OpenPlayLeaderboard;
+use App\Services\OpenPlay\PaddleMatchmaker;
+use App\Services\OpenPlayStackService;
+use App\Support\OpenPlayMatchingSettings;
+use Inertia\Testing\AssertableInertia as Assert;
+
+/**
+ * Who paddle stacking puts on court together, what it records, and the public
+ * display built from it.
+ */
+function skillStaff(): User
+{
+    $user = User::factory()->create(['email_verified_at' => now()]);
+    $user->assignRole(RoleEnum::ClubAdmin->value);
+
+    return $user;
+}
+
+function skillSession(int $courts = 1, array $attributes = []): OpenPlaySession
+{
+    $session = OpenPlaySession::factory()->paddleStacking()->create([
+        'team_size' => TeamSize::Doubles,
+        'price_per_player' => 0,
+        'starts_at' => now()->subMinutes(10),
+        'ends_at' => now()->addHours(2),
+        ...$attributes,
+    ]);
+
+    for ($number = 1; $number <= $courts; $number++) {
+        $session->resources()->attach(
+            Resource::factory()->create(['name' => "Court {$number}", 'resource_number' => (string) $number])->id,
+        );
+    }
+
+    return $session;
+}
+
+/**
+ * Registers players and stacks them in order, one letter each: B, I, A or P
+ * (professional).
+ *
+ * @return array<int, int> Player ids, in order.
+ */
+function skillStack(OpenPlaySession $session, string $levels): array
+{
+    $names = ['B' => 'beginner', 'I' => 'intermediate', 'A' => 'advanced', 'P' => 'professional'];
+
+    return collect(str_split($levels))->map(function (string $letter) use ($session, $names): int {
+        $player = Player::factory()->create(['experience_level' => $names[$letter], 'skill_rating' => 1200]);
+
+        OpenPlayRegistration::query()->create([
+            'open_play_session_id' => $session->id,
+            'player_id' => $player->id,
+            'payment_status' => PaymentStatus::Paid,
+            'amount' => 0,
+        ]);
+
+        app(OpenPlayStackService::class)->stack($session, $player);
+
+        return $player->id;
+    })->all();
+}
+
+/** The levels on a court, e.g. "AAII". */
+function skillOnCourt(OpenPlaySession $session, string $court = 'Court 1'): string
+{
+    return $session->stackEntries()
+        ->with('player')
+        ->where('status', OpenPlayStackStatus::Playing)
+        ->where('resource_id', $session->resources()->where('name', $court)->sole()->id)
+        ->get()
+        ->map(fn (OpenPlayStackEntry $entry): string => strtoupper($entry->player->experience_level[0]))
+        ->sort()
+        ->implode('');
+}
+
+function skillWaiting(OpenPlaySession $session): array
+{
+    return $session->stackEntries()
+        ->where('status', OpenPlayStackStatus::Waiting)
+        ->orderBy('position')
+        ->pluck('player_id')
+        ->all();
+}
+
+it('waits for four of the same level instead of taking the first four in line', function () {
+    $session = skillSession();
+    [$a, $b1, $b2, $b3, $b4] = skillStack($session, 'ABBBB');
+
+    expect(skillOnCourt($session))->toBe('BBBB')
+        ->and(skillWaiting($session))->toBe([$a]);
+});
+
+it('never puts an advanced player in a game with beginners', function () {
+    OpenPlayMatchingSettings::save(['mix_advanced_intermediate' => true, 'mix_intermediate_beginner' => true]);
+
+    foreach (['ABBB', 'AABB', 'AAAB', 'PBBB', 'AIBB'] as $line) {
+        $session = skillSession();
+        skillStack($session, $line);
+
+        expect(skillOnCourt($session))->toBe('');
+    }
+});
+
+it('lets advanced players join intermediates, but not the other way around', function (string $line, string $onCourt) {
+    $session = skillSession();
+    skillStack($session, $line);
+
+    expect(skillOnCourt($session))->toBe($onCourt);
+})->with([
+    'two and two' => ['AAII', 'AAII'],
+    'one and three' => ['AIII', 'AIII'],
+    'three advanced would move an intermediate up' => ['AAAI', ''],
+    'professionals play with advanced' => ['PAAA', 'AAAP'],
+]);
+
+it('mixes intermediates into beginner games only when that is enabled', function () {
+    $off = skillSession();
+    skillStack($off, 'IIBB');
+    expect(skillOnCourt($off))->toBe('');
+
+    OpenPlayMatchingSettings::save(['mix_intermediate_beginner' => true]);
+
+    $on = skillSession();
+    skillStack($on, 'IIBB');
+    expect(skillOnCourt($on))->toBe('BBII');
+
+    // Three intermediates and a beginner would move the beginner up.
+    $up = skillSession();
+    skillStack($up, 'IIIB');
+    expect(skillOnCourt($up))->toBe('');
+});
+
+it('refuses uneven teams when only even ones are allowed', function () {
+    OpenPlayMatchingSettings::save(['max_team_gap' => 0]);
+
+    $uneven = skillSession();
+    skillStack($uneven, 'AIII');
+    expect(skillOnCourt($uneven))->toBe('');
+
+    $even = skillSession();
+    skillStack($even, 'AAII');
+    expect(skillOnCourt($even))->toBe('AAII');
+});
+
+it('splits a mixed group so each team has one of each', function () {
+    $session = skillSession();
+    skillStack($session, 'AAII');
+
+    $teams = $session->stackGames()->sole()->players
+        ->groupBy('team')
+        ->map(fn ($players) => $players->map(fn ($player) => $player->skill_level->value)->sort()->values()->all());
+
+    expect($teams[1])->toBe(['advanced', 'intermediate'])
+        ->and($teams[2])->toBe(['advanced', 'intermediate']);
+});
+
+it('includes a skipped player once too many groups were called past them', function () {
+    OpenPlayMatchingSettings::save(['auto_assign' => false]);
+    $session = skillSession();
+    [$advanced] = skillStack($session, 'AIIIIIIII');
+    $court = $session->resources()->sole();
+    $service = app(OpenPlayStackService::class);
+
+    for ($game = 0; $game < PaddleMatchmaker::MAX_SKIPS; $game++) {
+        $service->callNext($session, $court);
+        expect(skillOnCourt($session))->toBe('IIII');
+        $service->finishGame($session, $court);
+    }
+
+    $service->callNext($session, $court);
+
+    expect(skillOnCourt($session))->toBe('AIII')
+        ->and($session->stackEntries()->where('player_id', $advanced)->value('times_skipped'))->toBe(0);
+});
+
+it('serves the level whose front player has waited longest', function () {
+    OpenPlayMatchingSettings::save(['auto_assign' => false, 'mix_advanced_intermediate' => false]);
+    $session = skillSession();
+    skillStack($session, 'BIIIIBBB');
+
+    app(OpenPlayStackService::class)->callNext($session, $session->resources()->sole());
+
+    expect(skillOnCourt($session))->toBe('BBBB');
+});
+
+it('never shares a player between two courts', function () {
+    $session = skillSession(courts: 2);
+    skillStack($session, 'BBBBIIIIB');
+
+    expect(skillOnCourt($session, 'Court 1'))->toBe('BBBB')
+        ->and(skillOnCourt($session, 'Court 2'))->toBe('IIII')
+        ->and(skillWaiting($session))->toHaveCount(1);
+});
+
+it('does not call a player who is on court in another running session', function () {
+    $first = skillSession();
+    $players = skillStack($first, 'BBBB');
+
+    $second = skillSession();
+    skillStack($second, 'BBB');
+    OpenPlayRegistration::query()->create([
+        'open_play_session_id' => $second->id,
+        'player_id' => $players[0],
+        'payment_status' => PaymentStatus::Paid,
+        'amount' => 0,
+    ]);
+    app(OpenPlayStackService::class)->stack($second, Player::query()->findOrFail($players[0]));
+
+    expect(skillOnCourt($second))->toBe('');
+});
+
+it('never changes a registered level', function () {
+    $session = skillSession();
+    [$a] = skillStack($session, 'AIII');
+    app(OpenPlayStackService::class)->finishGame($session, $session->resources()->sole(), 11, 5);
+
+    expect(Player::query()->find($a)->experience_level)->toBe('advanced');
+});
+
+it('records the result, returns the players to the line and ranks them by level', function () {
+    $session = skillSession();
+    skillStack($session, 'AAII');
+    $court = $session->resources()->sole();
+
+    $this->actingAs(skillStaff())
+        ->post(route('open-play.courts.finish', [$session, $court]), ['team1_score' => 11, 'team2_score' => 8])
+        ->assertRedirect();
+
+    $game = $session->stackGames()->where('status', MatchStatus::Completed)->sole();
+
+    expect($game->winningTeam())->toBe(1)
+        ->and($game->completed_at)->not->toBeNull()
+        // The same four are the only ones waiting, so they are called again.
+        ->and($session->stackGames()->where('status', MatchStatus::InProgress)->count())->toBe(1);
+
+    $standings = app(OpenPlayLeaderboard::class)->standings($session);
+
+    expect($standings['beginner'])->toBe([])
+        ->and($standings['advanced'])->toHaveCount(2)
+        ->and($standings['intermediate'])->toHaveCount(2)
+        ->and($standings['advanced'][0])->toMatchArray(['rank' => 1, 'wins' => 1, 'losses' => 0, 'points' => 11, 'games' => 1, 'winRate' => 100])
+        ->and($standings['advanced'][1])->toMatchArray(['rank' => 2, 'wins' => 0, 'losses' => 1, 'points' => 8, 'games' => 1, 'winRate' => 0]);
+});
+
+it('still finishes a game without a score, which counts for nobody', function () {
+    $session = skillSession();
+    skillStack($session, 'BBBB');
+
+    $this->actingAs(skillStaff())
+        ->post(route('open-play.courts.finish', [$session, $session->resources()->sole()]))
+        ->assertSessionHasNoErrors();
+
+    expect($session->stackGames()->where('status', MatchStatus::Completed)->sole()->winningTeam())->toBeNull()
+        ->and(app(OpenPlayLeaderboard::class)->standings($session)['beginner'])->toBe([]);
+});
+
+it('rejects a tied or half-entered final score', function (array $score) {
+    $session = skillSession();
+    skillStack($session, 'BBBB');
+
+    $this->actingAs(skillStaff())
+        ->post(route('open-play.courts.finish', [$session, $session->resources()->sole()]), $score)
+        ->assertSessionHasErrors();
+
+    expect($session->stackGames()->sole()->status)->toBe(MatchStatus::InProgress);
+})->with([
+    'tied' => [['team1_score' => 9, 'team2_score' => 9]],
+    'half' => [['team1_score' => 11]],
+]);
+
+it('follows a corrected result without counting it twice', function () {
+    $session = skillSession();
+    skillStack($session, 'BBBB');
+    app(OpenPlayStackService::class)->finishGame($session, $session->resources()->sole(), 11, 5);
+    $game = $session->stackGames()->where('status', MatchStatus::Completed)->sole();
+
+    $this->actingAs(skillStaff())
+        ->patch(route('open-play.stack-games.result', [$session, $game]), ['team1_score' => 5, 'team2_score' => 11])
+        ->assertRedirect();
+
+    $rows = collect(app(OpenPlayLeaderboard::class)->standings()['beginner']);
+
+    expect($game->fresh()->winningTeam())->toBe(2)
+        ->and($rows->sum('wins'))->toBe(2)
+        ->and($rows->sum('games'))->toBe(4);
+});
+
+it('does not let another session\'s game be corrected through this one', function () {
+    $session = skillSession();
+    $other = skillSession();
+    skillStack($other, 'BBBB');
+
+    $this->actingAs(skillStaff())
+        ->patch(route('open-play.stack-games.result', [$session, $other->stackGames()->sole()]), ['team1_score' => 11, 'team2_score' => 1])
+        ->assertNotFound();
+});
+
+it('lets staff pick a group, within the rules unless they override them', function () {
+    OpenPlayMatchingSettings::save(['auto_assign' => false]);
+    $session = skillSession();
+    skillStack($session, 'IIIBA');
+    $court = $session->resources()->sole();
+    $ids = $session->stackEntries()->orderBy('position')->pluck('id')->all();
+    $assign = fn (array $entries, bool $override) => $this->actingAs(skillStaff())
+        ->post(route('open-play.courts.assign', [$session, $court]), ['entry_ids' => $entries, 'override' => $override]);
+
+    $assign([$ids[0], $ids[1], $ids[2], $ids[3]], false);
+    expect(skillOnCourt($session))->toBe('');
+
+    // Not even an override puts Advanced with Beginner.
+    $assign([$ids[0], $ids[1], $ids[3], $ids[4]], true);
+    expect(skillOnCourt($session))->toBe('');
+
+    $assign([$ids[0], $ids[1], $ids[2], $ids[3]], true);
+    expect(skillOnCourt($session))->toBe('BIII');
+});
+
+it('swaps a called player and gives the one swapped out their place back', function () {
+    $session = skillSession();
+    [$p1, $p2, $p3, $p4, $p5, $p6] = skillStack($session, 'BBBBBB');
+    $court = $session->resources()->sole();
+    $entry = fn (int $player): int => $session->stackEntries()->where('player_id', $player)->value('id');
+
+    $this->actingAs(skillStaff())->post(route('open-play.courts.assign', [$session, $court]), [
+        'entry_ids' => [$entry($p1), $entry($p2), $entry($p3), $entry($p6)],
+        'override' => true,
+    ]);
+
+    expect(skillWaiting($session))->toBe([$p4, $p5])
+        ->and($session->stackGames()->where('status', MatchStatus::Cancelled)->count())->toBe(1)
+        ->and($session->stackGames()->where('status', MatchStatus::InProgress)->count())->toBe(1);
+});
+
+it('honours the switches for manual assignment and overrides', function () {
+    OpenPlayMatchingSettings::save(['auto_assign' => false, 'allow_override' => false]);
+    $session = skillSession();
+    skillStack($session, 'IIIB');
+    $court = $session->resources()->sole();
+    $ids = $session->stackEntries()->pluck('id')->all();
+    $this->actingAs(skillStaff());
+
+    $this->post(route('open-play.courts.assign', [$session, $court]), ['entry_ids' => $ids, 'override' => true]);
+    expect(skillOnCourt($session))->toBe('');
+
+    OpenPlayMatchingSettings::save(['allow_override' => true, 'allow_manual_assignment' => false]);
+    $this->post(route('open-play.courts.assign', [$session, $court]), ['entry_ids' => $ids, 'override' => true]);
+    expect(skillOnCourt($session))->toBe('');
+});
+
+it('keeps matching rules and results to staff', function () {
+    $session = skillSession();
+    skillStack($session, 'BBBB');
+    $member = User::factory()->create(['email_verified_at' => now()]);
+    $member->assignRole(RoleEnum::Player->value);
+    $court = $session->resources()->sole();
+
+    $this->actingAs($member)->put(route('open-play.matching.update', $session), ['mix_intermediate_beginner' => true]);
+    $this->actingAs($member)->post(route('open-play.courts.finish', [$session, $court]), ['team1_score' => 11, 'team2_score' => 0]);
+    $this->actingAs($member)->patch(route('open-play.courts.score', [$session, $court]), ['team1_score' => 5, 'team2_score' => 0]);
+
+    expect(OpenPlayMatchingSettings::current()->mixIntermediateBeginner)->toBeFalse()
+        ->and($session->stackGames()->sole())
+        ->status->toBe(MatchStatus::InProgress)
+        ->entry1_score->toBeNull();
+});
+
+it('saves the matching rules and calls whoever they now allow', function () {
+    $session = skillSession();
+    skillStack($session, 'IIBB');
+
+    $this->actingAs(skillStaff())->put(route('open-play.matching.update', $session), [
+        ...(new OpenPlayMatchingSettings)->toArray(),
+        'mix_intermediate_beginner' => true,
+    ])->assertSessionHasNoErrors();
+
+    expect(skillOnCourt($session))->toBe('BBII');
+});
+
+it('keeps paddle games out of the bracket', function () {
+    $session = skillSession();
+    skillStack($session, 'BBBB');
+
+    expect($session->matches()->count())->toBe(0)
+        ->and(OpenPlayMatch::query()->count())->toBe(1);
+});
+
+it('shows the live display to anyone, by first name and initial only', function () {
+    $session = skillSession(courts: 2);
+    skillStack($session, 'BBBBB');
+    $user = $session->stackEntries()->orderBy('position')->first()->player->user;
+    $user->update(['name' => 'Sarah Jane Mendoza', 'email' => 'sarah.private@example.com']);
+    $user->players()->first()->update(['phone' => '09170000000', 'address' => '12 Secret St']);
+
+    $response = $this->get(route('open-play.display'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('open-play/display')
+            ->where('level', null)
+            ->where('display.session.status', 'live')
+            ->has('display.courts', 2)
+            ->where('display.courts.0.status', 'in_progress')
+            ->has('display.courts.0.players', 4)
+            ->where('display.courts.0.players.0.name', 'Sarah M.')
+            ->missing('display.courts.0.players.0.playerId')
+            ->missing('display.courts.0.players.0.gender')
+            ->where('display.courts.1.status', 'available')
+            ->has('display.queue', 1)
+            ->where('display.queue.0.level', 'beginner'));
+
+    expect($response->getContent())
+        ->not->toContain('Mendoza')
+        ->not->toContain('sarah.private@example.com')
+        ->not->toContain('09170000000')
+        ->not->toContain('Secret St');
+});
+
+it('shows the display with no session at all, and ignores a nonsense level', function () {
+    $this->get(route('open-play.display', ['level' => 'advanced']))
+        ->assertInertia(fn (Assert $page) => $page->where('level', 'advanced')->where('display.session', null));
+
+    $this->get('/open-play/display?level[]=x')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->where('level', null));
+});
+
+it('refreshes the display as soon as something changes', function () {
+    $session = skillSession();
+    $this->get(route('open-play.display'))
+        ->assertInertia(fn (Assert $page) => $page->has('display.queue', 0));
+
+    skillStack($session, 'B');
+
+    $this->get(route('open-play.display'))
+        ->assertInertia(fn (Assert $page) => $page->has('display.queue', 1));
+});
+
+it('lists finished games in the public history, by level', function () {
+    $session = skillSession();
+    skillStack($session, 'BBBB');
+    app(OpenPlayStackService::class)->finishGame($session, $session->resources()->sole(), 11, 7);
+
+    $this->get(route('open-play.display.history'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('open-play/display-history')
+            ->has('games.data', 1)
+            ->where('games.data.0.score', [11, 7])
+            ->where('games.data.0.winner', 1));
+
+    $this->get(route('open-play.display.history', ['level' => 'advanced']))
+        ->assertInertia(fn (Assert $page) => $page->has('games.data', 0));
+});
+
+it('does not rate limit a venue full of phones on the display', function () {
+    for ($i = 0; $i < 150; $i++) {
+        $status = $this->get(route('open-play.display'))->getStatusCode();
+    }
+
+    expect($status)->toBe(200);
+});
+
+it('clears courts left playing long after a session is over', function () {
+    $session = skillSession();
+    skillStack($session, 'BBBBB');
+    $session->update(['ends_at' => now()->subHours(4), 'starts_at' => now()->subHours(6)]);
+
+    $this->artisan('open-play:sync-stacks')->assertSuccessful();
+
+    expect($session->stackEntries()->where('status', OpenPlayStackStatus::SittingOut)->count())->toBe(5)
+        ->and($session->stackGames()->sole()->status)->toBe(MatchStatus::Cancelled);
+});
+
+it('picks up a level edited between taps', function () {
+    $session = skillSession();
+    [$a] = skillStack($session, 'ABBB');
+    expect(skillOnCourt($session))->toBe('');
+
+    // Staff fix the level on the player's profile.
+    Player::query()->findOrFail($a)->update(['experience_level' => 'beginner']);
+    $this->artisan('open-play:sync-stacks')->assertSuccessful();
+
+    expect(skillOnCourt($session))->toBe('BBBB');
+});

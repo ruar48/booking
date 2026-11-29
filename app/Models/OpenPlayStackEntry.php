@@ -18,6 +18,8 @@ use Illuminate\Support\Carbon;
  * @property OpenPlayStackStatus $status
  * @property int|null $resource_id
  * @property int $position
+ * @property Carbon|null $waiting_since
+ * @property int $times_skipped
  * @property int $games_played
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
@@ -28,6 +30,8 @@ use Illuminate\Support\Carbon;
     'status',
     'resource_id',
     'position',
+    'waiting_since',
+    'times_skipped',
     'games_played',
 ])]
 class OpenPlayStackEntry extends Model
@@ -37,6 +41,8 @@ class OpenPlayStackEntry extends Model
         return [
             'status' => OpenPlayStackStatus::class,
             'position' => 'integer',
+            'waiting_since' => 'datetime',
+            'times_skipped' => 'integer',
             'games_played' => 'integer',
         ];
     }

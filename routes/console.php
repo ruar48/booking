@@ -12,6 +12,7 @@ Artisan::command('inspire', function () {
 
 Schedule::command('bookings:cancel-unpaid')->everyMinute();
 Schedule::command('bookings:mark-completed')->everyFiveMinutes();
+Schedule::command('open-play:sync-stacks')->everyFiveMinutes();
 
 // Drop records past the retention periods the Privacy Notice states:
 // analytics page views (PageView::RETENTION_DAYS) and login history

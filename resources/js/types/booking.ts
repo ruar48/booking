@@ -1,3 +1,4 @@
+import type { SkillLevel } from '@/lib/skill-level';
 import type { SportValue } from '@/lib/sport';
 
 export type Paginated<T> = {
@@ -57,6 +58,11 @@ export type StackPlayer = {
     name: string;
     avatar: string | null;
     gender: string | null;
+    skillLevel: SkillLevel;
+    /** 1 or 2 while playing a recorded game. */
+    team: number | null;
+    /** When they joined the line; null unless waiting. */
+    waitingSince: string | null;
     gamesPlayed: number;
 };
 
@@ -66,13 +72,101 @@ export type UnstackedPlayer = {
     name: string;
     avatar: string | null;
     gender: string | null;
+    skillLevel: SkillLevel;
     paid: boolean;
+};
+
+/** The game on a court right now. */
+export type CurrentGame = {
+    number: number;
+    startedAt: string | null;
+    score: [number, number] | null;
+    /** More than one means mixed. */
+    levels: SkillLevel[];
+};
+
+/** PaddleGameService::summary() — a finished paddle-stacking game. */
+export type PaddleGame = {
+    id: number;
+    number: number;
+    court: string | null;
+    startedAt: string | null;
+    completedAt: string | null;
+    durationSeconds: number | null;
+    score: [number, number] | null;
+    /** 1 or 2; null without a score. */
+    winner: number | null;
+    levels: SkillLevel[];
+    teams: { name: string; avatar: string | null; level: SkillLevel }[][];
+};
+
+/** App\Support\OpenPlayMatchingSettings. */
+export type MatchingSettings = {
+    mix_advanced_intermediate: boolean;
+    mix_intermediate_beginner: boolean;
+    prioritize_same_level: boolean;
+    max_team_gap: number;
+    auto_assign: boolean;
+    allow_manual_assignment: boolean;
+    allow_override: boolean;
+};
+
+/** A player as the public display shows them. */
+export type DisplayPlayer = {
+    id: number;
+    name: string;
+    avatar: string | null;
+    level: SkillLevel;
+    team: number | null;
+    waitingSince: string | null;
+    gamesPlayed: number;
+};
+
+export type DisplayQueuePlayer = DisplayPlayer & { nextUp: boolean };
+
+export type DisplayCourt = {
+    id: number;
+    name: string;
+    status: 'in_progress' | 'next_up' | 'available';
+    game: CurrentGame | null;
+    players: DisplayPlayer[];
+    nextUp: DisplayPlayer[];
+};
+
+export type LeaderboardRow = {
+    rank: number;
+    name: string;
+    avatar: string | null;
+    points: number;
+    games: number;
+    wins: number;
+    losses: number;
+    winRate: number;
+};
+
+export type Leaderboards = Record<'session' | 'allTime', Record<SkillLevel, LeaderboardRow[]>>;
+
+/** OpenPlayDisplayService::current(). */
+export type OpenPlayDisplay = {
+    session: {
+        title: string;
+        location: string | null;
+        startsAt: string | null;
+        endsAt: string | null;
+        status: 'live' | 'upcoming' | 'ended';
+    } | null;
+    playersPerCourt: number;
+    courts: DisplayCourt[];
+    queue: DisplayQueuePlayer[];
+    games: PaddleGame[];
+    leaderboards: Leaderboards;
 };
 
 export type StackCourt = {
     id: number;
     name: string;
     players: StackPlayer[];
+    game: CurrentGame | null;
 };
 
 /** OpenPlayStackService::board() — null for bracket sessions. */
@@ -84,10 +178,16 @@ export type OpenPlayStackBoard = {
     courts: StackCourt[];
     /** In line, front first. */
     waiting: StackPlayer[];
+    /** Entry ids of the groups the next free courts would get. */
+    nextUp: number[][];
     /** Staff only. */
     sittingOut?: StackPlayer[];
     /** Staff only. */
     notStacked?: UnstackedPlayer[];
+    /** Staff only: finished games, latest first. */
+    games?: PaddleGame[];
+    /** Staff only. */
+    matching?: MatchingSettings;
 };
 
 export type OpenPlayRegistration = {

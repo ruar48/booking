@@ -1,8 +1,10 @@
 import { router } from '@inertiajs/react';
-import { CalendarDays, CircleCheck, Clock, Layers, LogOut, MapPin, Plus, UserPlus, Users } from 'lucide-react';
+import { CalendarDays, Clock, Layers, LogOut, MapPin, Plus, UserPlus, Users } from 'lucide-react';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 
+import { OpenPlayCourtControls } from '@/components/open-play-court-controls';
+import { GameLevelBadge, SkillLevelBadge } from '@/components/skill-level-badge';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -10,7 +12,6 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { useAvatarFallback } from '@/hooks/use-initials';
 import { formatDate, formatTime } from '@/lib/format';
 import { cn } from '@/lib/utils';
-import { finish as finishCourt } from '@/routes/open-play/courts';
 import { destroy as pullMyPaddle, store as stackMyPaddle } from '@/routes/open-play/my-paddle';
 import {
     destroy as sitOut,
@@ -49,6 +50,7 @@ export function OpenPlayStackBoard({ session, board, staff = false, myPlayerId =
     };
 
     const groupSize = board.playersPerCourt;
+    const nextGroup = board.nextUp[0] ?? [];
 
     return (
         <div className="space-y-6">
@@ -59,8 +61,8 @@ export function OpenPlayStackBoard({ session, board, staff = false, myPlayerId =
                         Courts
                     </CardTitle>
                     <CardDescription>
-                        {groupSize} players per game. When a game ends, those players go to the back of the
-                        stack and the next {groupSize} take the court.
+                        {groupSize} players per game, matched by skill level. When a game ends, those players go to
+                        the back of the stack and the next group takes the court.
                     </CardDescription>
                 </CardHeader>
                 <CardContent>
@@ -78,20 +80,18 @@ export function OpenPlayStackBoard({ session, board, staff = false, myPlayerId =
                                     court={court}
                                     groupSize={groupSize}
                                     waitingCount={board.waiting.length}
+                                    groupReady={nextGroup.length > 0}
                                     myPlayerId={myPlayerId}
-                                    onFinish={
-                                        staff
-                                            ? () =>
-                                                  run(`court-${court.id}`, (options) =>
-                                                      router.post(
-                                                          finishCourt([session.id, court.id]).url,
-                                                          {},
-                                                          { ...visit, ...options },
-                                                      ),
-                                                  )
-                                            : undefined
+                                    controls={
+                                        staff ? (
+                                            <OpenPlayCourtControls
+                                                key={court.game?.number ?? 'free'}
+                                                sessionId={session.id}
+                                                court={court}
+                                                board={board}
+                                            />
+                                        ) : undefined
                                     }
-                                    finishing={busy === `court-${court.id}`}
                                 />
                             ))}
                         </div>
@@ -109,7 +109,7 @@ export function OpenPlayStackBoard({ session, board, staff = false, myPlayerId =
                         </Badge>
                     </CardTitle>
                     <CardDescription>
-                        Front of the line first. The first {groupSize} play on the next free court.
+                        Front of the line first. The next court goes to the first {groupSize} who can play together.
                     </CardDescription>
                 </CardHeader>
                 <CardContent>
@@ -118,28 +118,12 @@ export function OpenPlayStackBoard({ session, board, staff = false, myPlayerId =
                     ) : (
                         <ol className="divide-y rounded-lg border">
                             {board.waiting.map((player, index) => {
-                                const startsGroup = index % groupSize === 0;
-                                const group = Math.floor(index / groupSize) + 1;
-                                const fullGroup = board.waiting.length - (group - 1) * groupSize >= groupSize;
-
                                 return (
                                     <li key={player.id}>
-                                        {startsGroup && (
-                                            <p
-                                                className={cn(
-                                                    'bg-muted/50 px-3 py-1.5 text-xs font-semibold tracking-wide uppercase',
-                                                    group === 1 ? 'text-primary' : 'text-muted-foreground',
-                                                    index > 0 && 'border-t',
-                                                )}
-                                            >
-                                                {group === 1 ? 'Next up' : `Group ${group}`}
-                                                {!fullGroup &&
-                                                    ` · waiting for ${groupSize - (board.waiting.length - (group - 1) * groupSize)} more`}
-                                            </p>
-                                        )}
                                         <PlayerRow
                                             player={player}
                                             position={index + 1}
+                                            nextUp={nextGroup.includes(player.id)}
                                             isMe={player.playerId === myPlayerId}
                                             action={
                                                 staff ? (
@@ -252,16 +236,18 @@ function CourtCard({
     court,
     groupSize,
     waitingCount,
+    groupReady,
     myPlayerId,
-    onFinish,
-    finishing,
+    controls,
 }: {
     court: StackCourt;
     groupSize: number;
     waitingCount: number;
+    /** Whether the line makes up a fair game. */
+    groupReady: boolean;
     myPlayerId: number | null;
-    onFinish?: () => void;
-    finishing: boolean;
+    /** Staff's buttons. */
+    controls?: ReactNode;
 }) {
     const playing = court.players.length > 0;
     const myCourt = court.players.some((player) => player.playerId === myPlayerId);
@@ -276,6 +262,7 @@ function CourtCard({
         >
             <div className="flex items-center justify-between gap-2">
                 <h3 className="font-semibold">{court.name}</h3>
+                {court.game && <GameLevelBadge levels={court.game.levels} className="ml-auto" />}
                 <Badge
                     variant="secondary"
                     className={cn(
@@ -287,27 +274,30 @@ function CourtCard({
             </div>
 
             {playing ? (
-                <ul className="mt-3 grid flex-1 gap-2">
-                    {court.players.map((player) => (
+                <ul className="mt-3 grid flex-1 content-start gap-2">
+                    {court.players.map((player, index) => (
                         <li key={player.id}>
+                            {player.team !== null && player.team !== court.players[index - 1]?.team && (
+                                <p className="mb-1 text-xs font-semibold text-muted-foreground">
+                                    Team {player.team}
+                                    {court.game?.score && ` · ${court.game.score[player.team - 1]}`}
+                                </p>
+                            )}
                             <PlayerChip player={player} isMe={player.playerId === myPlayerId} />
                         </li>
                     ))}
                 </ul>
             ) : (
                 <p className="mt-3 flex-1 text-sm text-muted-foreground">
-                    {waitingCount >= groupSize
-                        ? 'Calling the next group…'
-                        : `Waiting for ${groupSize - waitingCount} more ${groupSize - waitingCount === 1 ? 'paddle' : 'paddles'} in the stack.`}
+                    {groupReady
+                        ? 'The next group is ready.'
+                        : waitingCount >= groupSize
+                          ? 'Waiting for players of compatible levels.'
+                          : `Waiting for ${groupSize - waitingCount} more ${groupSize - waitingCount === 1 ? 'paddle' : 'paddles'} in the stack.`}
                 </p>
             )}
 
-            {onFinish && playing && (
-                <Button type="button" className="mt-4 w-full" onClick={onFinish} disabled={finishing}>
-                    <CircleCheck className="size-4" />
-                    {finishing ? 'Calling next group…' : 'Game done'}
-                </Button>
-            )}
+            {controls}
         </div>
     );
 }
@@ -339,6 +329,7 @@ function PlayerChip({ player, isMe }: { player: StackPlayer; isMe: boolean }) {
             <PlayerAvatar name={player.name} avatar={player.avatar} gender={player.gender} />
             <span className="min-w-0 truncate text-sm font-medium">{player.name}</span>
             {isMe && <YouBadge />}
+            <SkillLevelBadge level={player.skillLevel} className="ml-auto" />
         </div>
     );
 }
@@ -346,11 +337,13 @@ function PlayerChip({ player, isMe }: { player: StackPlayer; isMe: boolean }) {
 function PlayerRow({
     player,
     position,
+    nextUp,
     isMe,
     action,
 }: {
     player: StackPlayer;
     position: number;
+    nextUp: boolean;
     isMe: boolean;
     action?: ReactNode;
 }) {
@@ -364,11 +357,17 @@ function PlayerRow({
                 <p className="flex items-center gap-2 truncate text-sm font-medium">
                     <span className="truncate">{player.name}</span>
                     {isMe && <YouBadge />}
+                    {nextUp && (
+                        <Badge variant="secondary" className="bg-sky-100 text-sky-800 dark:bg-sky-900 dark:text-sky-100">
+                            Next up
+                        </Badge>
+                    )}
                 </p>
                 <p className="text-xs text-muted-foreground">
                     {player.gamesPlayed} {player.gamesPlayed === 1 ? 'game' : 'games'} played
                 </p>
             </div>
+            <SkillLevelBadge level={player.skillLevel} />
             {action}
         </div>
     );
@@ -397,6 +396,7 @@ function UnstackedList({
                 <li key={player.playerId} className="flex items-center gap-3 px-3 py-2">
                     <PlayerAvatar name={player.name} avatar={player.avatar} gender={player.gender} />
                     <span className="min-w-0 flex-1 truncate text-sm font-medium">{player.name}</span>
+                    <SkillLevelBadge level={player.skillLevel} />
                     {!player.paid && (
                         <Badge variant="secondary" className="bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-100">
                             Unpaid
@@ -487,8 +487,10 @@ export function PaddleStackingExplainer({ playersPerCourt }: { playersPerCourt: 
             <CardContent>
                 <ol className="list-decimal space-y-1.5 pl-5 text-sm text-muted-foreground">
                     <li>When you arrive, stack your paddle at the counter.</li>
-                    <li>The order of the stack is the order of play.</li>
-                    <li>When a court frees up, the first {playersPerCourt} in the stack take it.</li>
+                    <li>
+                        When a court frees up, the first {playersPerCourt} in the stack of the same skill level take it.
+                    </li>
+                    <li>If a level is short of players, the level above may fill in.</li>
                     <li>After your game, your paddle goes to the back of the stack.</li>
                     <li>Need a break? Sit out, and stack again when you&apos;re ready.</li>
                 </ol>
@@ -546,9 +548,9 @@ export function MyPaddleCard({
                     <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Your paddle</p>
                     <p className="mt-1 text-2xl font-bold">#{status.position} in the stack</p>
                     <p className="mt-1 text-sm text-muted-foreground">
-                        {status.groupsAhead === 0
+                        {status.nextUp
                             ? 'You are in the next group — get ready.'
-                            : `${status.groupsAhead} ${status.groupsAhead === 1 ? 'group' : 'groups'} ahead of you.`}
+                            : 'You will be called when a court and players of your level are free.'}
                     </p>
                 </div>
                 <Button type="button" variant="outline" disabled={processing} onClick={() => send('delete')}>
@@ -594,7 +596,7 @@ export function MyPaddleCard({
 export function myStackStatus(
     board: Board,
     myPlayerId: number | null,
-): { kind: 'playing'; court: string } | { kind: 'waiting'; position: number; groupsAhead: number } | { kind: 'out' } {
+): { kind: 'playing'; court: string } | { kind: 'waiting'; position: number; nextUp: boolean } | { kind: 'out' } {
     if (myPlayerId === null) {
         return { kind: 'out' };
     }
@@ -608,7 +610,11 @@ export function myStackStatus(
     const index = board.waiting.findIndex((player) => player.playerId === myPlayerId);
 
     if (index >= 0) {
-        return { kind: 'waiting', position: index + 1, groupsAhead: Math.floor(index / board.playersPerCourt) };
+        return {
+            kind: 'waiting',
+            position: index + 1,
+            nextUp: (board.nextUp[0] ?? []).includes(board.waiting[index].id),
+        };
     }
 
     return { kind: 'out' };

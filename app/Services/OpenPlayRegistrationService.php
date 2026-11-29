@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Actions\CreateWalkInCustomer;
 use App\Enums\PaymentStatus;
+use App\Enums\SkillLevel;
 use App\Exceptions\PaymentUnavailableException;
 use App\Models\OpenPlayRegistration;
 use App\Models\OpenPlaySession;
@@ -98,10 +99,10 @@ class OpenPlayRegistrationService
      *
      * @throws RuntimeException If registration is refused (rolls back the new account).
      */
-    public function registerWalkIn(OpenPlaySession $event, string $name, string $phone, bool $markPaid, int $createdBy): OpenPlayRegistration
+    public function registerWalkIn(OpenPlaySession $event, string $name, string $phone, bool $markPaid, int $createdBy, SkillLevel $level = SkillLevel::Beginner): OpenPlayRegistration
     {
-        return DB::transaction(function () use ($event, $name, $phone, $markPaid, $createdBy): OpenPlayRegistration {
-            $user = $this->createWalkInCustomer->create($name, $phone);
+        return DB::transaction(function () use ($event, $name, $phone, $markPaid, $createdBy, $level): OpenPlayRegistration {
+            $user = $this->createWalkInCustomer->create($name, $phone, $level);
             $player = Player::query()->where('user_id', $user->id)->firstOrFail();
 
             // A brand-new player can't already hold a spot, so a refusal here

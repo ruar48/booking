@@ -57,6 +57,7 @@ class OpenPlayRegistrationController extends Controller
                 $request->validated('phone'),
                 $request->boolean('mark_paid'),
                 $request->user()->id,
+                $request->skillLevel(),
             );
         } catch (Throwable $e) {
             report($e);

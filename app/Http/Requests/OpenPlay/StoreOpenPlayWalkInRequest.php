@@ -2,8 +2,10 @@
 
 namespace App\Http\Requests\OpenPlay;
 
+use App\Enums\SkillLevel;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rules\Enum;
 
 /**
  * Staff registering someone at the venue who has no account yet.
@@ -24,6 +26,12 @@ class StoreOpenPlayWalkInRequest extends FormRequest
             'name' => ['required', 'string', 'max:255'],
             'phone' => ['required', 'string', 'max:50'],
             'mark_paid' => ['sometimes', 'boolean'],
+            'skill_level' => ['sometimes', new Enum(SkillLevel::class)],
         ];
+    }
+
+    public function skillLevel(): SkillLevel
+    {
+        return $this->enum('skill_level', SkillLevel::class) ?? SkillLevel::Beginner;
     }
 }

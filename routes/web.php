@@ -5,6 +5,7 @@ use App\Http\Controllers\FaqController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\LegalController;
 use App\Http\Controllers\MessengerWebhookController;
+use App\Http\Controllers\OpenPlay\OpenPlayDisplayController;
 use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\PaymongoWebhookController;
 use App\Http\Middleware\VerifyMessengerSignature;
@@ -21,6 +22,10 @@ Route::get('/', [HomeController::class, 'index'])->name('home');
 Route::get('/faq', FaqController::class)->name('faq');
 Route::get('/terms', [LegalController::class, 'terms'])->name('legal.terms');
 Route::get('/privacy', [LegalController::class, 'privacy'])->name('legal.privacy');
+
+// The live queue board: public and read-only, for the venue TV and players' phones.
+Route::get('open-play/display', [OpenPlayDisplayController::class, 'show'])->name('open-play.display');
+Route::get('open-play/display/history', [OpenPlayDisplayController::class, 'history'])->name('open-play.display.history');
 
 Route::post('webhooks/paymongo', [PaymongoWebhookController::class, 'handle'])->name('webhooks.paymongo');
 

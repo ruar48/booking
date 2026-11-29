@@ -79,7 +79,7 @@ index.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
     index.form = indexForm
 /**
 * @see \App\Http\Controllers\Admin\SettingController::update
- * @see app/Http/Controllers/Admin/SettingController.php:50
+ * @see app/Http/Controllers/Admin/SettingController.php:52
  * @route '/admin/settings'
  */
 export const update = (options?: RouteQueryOptions): RouteDefinition<'put'> => ({
@@ -94,7 +94,7 @@ update.definition = {
 
 /**
 * @see \App\Http\Controllers\Admin\SettingController::update
- * @see app/Http/Controllers/Admin/SettingController.php:50
+ * @see app/Http/Controllers/Admin/SettingController.php:52
  * @route '/admin/settings'
  */
 update.url = (options?: RouteQueryOptions) => {
@@ -103,7 +103,7 @@ update.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Admin\SettingController::update
- * @see app/Http/Controllers/Admin/SettingController.php:50
+ * @see app/Http/Controllers/Admin/SettingController.php:52
  * @route '/admin/settings'
  */
 update.put = (options?: RouteQueryOptions): RouteDefinition<'put'> => ({
@@ -113,7 +113,7 @@ update.put = (options?: RouteQueryOptions): RouteDefinition<'put'> => ({
 
     /**
 * @see \App\Http\Controllers\Admin\SettingController::update
- * @see app/Http/Controllers/Admin/SettingController.php:50
+ * @see app/Http/Controllers/Admin/SettingController.php:52
  * @route '/admin/settings'
  */
     const updateForm = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -128,7 +128,7 @@ update.put = (options?: RouteQueryOptions): RouteDefinition<'put'> => ({
 
             /**
 * @see \App\Http\Controllers\Admin\SettingController::update
- * @see app/Http/Controllers/Admin/SettingController.php:50
+ * @see app/Http/Controllers/Admin/SettingController.php:52
  * @route '/admin/settings'
  */
         updateForm.put = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -144,7 +144,7 @@ update.put = (options?: RouteQueryOptions): RouteDefinition<'put'> => ({
     update.form = updateForm
 /**
 * @see \App\Http\Controllers\Admin\SettingController::updatePaymentWindow
- * @see app/Http/Controllers/Admin/SettingController.php:78
+ * @see app/Http/Controllers/Admin/SettingController.php:80
  * @route '/admin/settings/payment-window'
  */
 export const updatePaymentWindow = (options?: RouteQueryOptions): RouteDefinition<'put'> => ({
@@ -159,7 +159,7 @@ updatePaymentWindow.definition = {
 
 /**
 * @see \App\Http\Controllers\Admin\SettingController::updatePaymentWindow
- * @see app/Http/Controllers/Admin/SettingController.php:78
+ * @see app/Http/Controllers/Admin/SettingController.php:80
  * @route '/admin/settings/payment-window'
  */
 updatePaymentWindow.url = (options?: RouteQueryOptions) => {
@@ -168,7 +168,7 @@ updatePaymentWindow.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Admin\SettingController::updatePaymentWindow
- * @see app/Http/Controllers/Admin/SettingController.php:78
+ * @see app/Http/Controllers/Admin/SettingController.php:80
  * @route '/admin/settings/payment-window'
  */
 updatePaymentWindow.put = (options?: RouteQueryOptions): RouteDefinition<'put'> => ({
@@ -178,7 +178,7 @@ updatePaymentWindow.put = (options?: RouteQueryOptions): RouteDefinition<'put'> 
 
     /**
 * @see \App\Http\Controllers\Admin\SettingController::updatePaymentWindow
- * @see app/Http/Controllers/Admin/SettingController.php:78
+ * @see app/Http/Controllers/Admin/SettingController.php:80
  * @route '/admin/settings/payment-window'
  */
     const updatePaymentWindowForm = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -193,7 +193,7 @@ updatePaymentWindow.put = (options?: RouteQueryOptions): RouteDefinition<'put'> 
 
             /**
 * @see \App\Http\Controllers\Admin\SettingController::updatePaymentWindow
- * @see app/Http/Controllers/Admin/SettingController.php:78
+ * @see app/Http/Controllers/Admin/SettingController.php:80
  * @route '/admin/settings/payment-window'
  */
         updatePaymentWindowForm.put = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -209,7 +209,7 @@ updatePaymentWindow.put = (options?: RouteQueryOptions): RouteDefinition<'put'> 
     updatePaymentWindow.form = updatePaymentWindowForm
 /**
 * @see \App\Http\Controllers\Admin\SettingController::updateNotifications
- * @see app/Http/Controllers/Admin/SettingController.php:96
+ * @see app/Http/Controllers/Admin/SettingController.php:98
  * @route '/admin/settings/notifications'
  */
 export const updateNotifications = (options?: RouteQueryOptions): RouteDefinition<'put'> => ({
@@ -224,7 +224,7 @@ updateNotifications.definition = {
 
 /**
 * @see \App\Http\Controllers\Admin\SettingController::updateNotifications
- * @see app/Http/Controllers/Admin/SettingController.php:96
+ * @see app/Http/Controllers/Admin/SettingController.php:98
  * @route '/admin/settings/notifications'
  */
 updateNotifications.url = (options?: RouteQueryOptions) => {
@@ -233,7 +233,7 @@ updateNotifications.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Admin\SettingController::updateNotifications
- * @see app/Http/Controllers/Admin/SettingController.php:96
+ * @see app/Http/Controllers/Admin/SettingController.php:98
  * @route '/admin/settings/notifications'
  */
 updateNotifications.put = (options?: RouteQueryOptions): RouteDefinition<'put'> => ({
@@ -243,7 +243,7 @@ updateNotifications.put = (options?: RouteQueryOptions): RouteDefinition<'put'> 
 
     /**
 * @see \App\Http\Controllers\Admin\SettingController::updateNotifications
- * @see app/Http/Controllers/Admin/SettingController.php:96
+ * @see app/Http/Controllers/Admin/SettingController.php:98
  * @route '/admin/settings/notifications'
  */
     const updateNotificationsForm = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
@@ -258,7 +258,7 @@ updateNotifications.put = (options?: RouteQueryOptions): RouteDefinition<'put'> 
 
             /**
 * @see \App\Http\Controllers\Admin\SettingController::updateNotifications
- * @see app/Http/Controllers/Admin/SettingController.php:96
+ * @see app/Http/Controllers/Admin/SettingController.php:98
  * @route '/admin/settings/notifications'
  */
         updateNotificationsForm.put = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({

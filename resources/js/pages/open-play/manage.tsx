@@ -17,21 +17,24 @@ import type { FormEvent} from 'react';
 import { useState } from 'react';
 
 import { ConfirmDialog } from '@/components/confirm-dialog';
+import { OpenPlayDisplayQrCard } from '@/components/open-play-display-qr-card';
 import {
     BracketTree,
     DoubleEliminationBracket,
     MatchupEntrySelect,
     useMatchupEditor,
 } from '@/components/open-play-editable-bracket';
+import { OpenPlayGameLog } from '@/components/open-play-game-log';
 import { OpenPlayJoinQrCard } from '@/components/open-play-join-qr-card';
+import { OpenPlayMatchingCard } from '@/components/open-play-matching-card';
 import { OpenPlayStackBoard } from '@/components/open-play-stack-board';
-import { StatCard } from '@/components/stat-card';
 import { PageHeader } from '@/components/page-header';
 import { PlayerSearchInput } from '@/components/player-search-input';
+import { StatCard } from '@/components/stat-card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -60,6 +63,8 @@ import {
     matchRoundLabel,
     registersAsPairs,
 } from '@/lib/open-play';
+import { skillLevelLabels, skillLevels } from '@/lib/skill-level';
+import type { SkillLevel } from '@/lib/skill-level';
 import { cn } from '@/lib/utils';
 import { bracketFull, edit, index as openPlayIndex } from '@/routes/open-play';
 import { generate as generateBracket, reset as resetBracket } from '@/routes/open-play/bracket';
@@ -375,6 +380,7 @@ export default function OpenPlayManage({ session, stack }: Props) {
 
     const [walkInName, setWalkInName] = useState('');
     const [walkInPhone, setWalkInPhone] = useState('');
+    const [walkInLevel, setWalkInLevel] = useState<SkillLevel>('beginner');
     const [walkInPaid, setWalkInPaid] = useState(true);
     const [walkInProcessing, setWalkInProcessing] = useState(false);
     const [walkInErrors, setWalkInErrors] = useState<Record<string, string>>({});
@@ -385,13 +391,14 @@ export default function OpenPlayManage({ session, stack }: Props) {
 
         router.post(
             storeWalkIn(session).url,
-            { name: walkInName, phone: walkInPhone, mark_paid: walkInPaid },
+            { name: walkInName, phone: walkInPhone, skill_level: walkInLevel, mark_paid: walkInPaid },
             {
                 preserveScroll: true,
                 preserveState: true,
                 onSuccess: () => {
                     setWalkInName('');
                     setWalkInPhone('');
+                    setWalkInLevel('beginner');
                     setWalkInErrors({});
                 },
                 onError: (errors) => setWalkInErrors(errors as Record<string, string>),
@@ -716,6 +723,24 @@ export default function OpenPlayManage({ session, stack }: Props) {
                                             placeholder="09XX XXX XXXX"
                                         />
                                     </div>
+                                    <div className="grid gap-1">
+                                        <Label htmlFor="walk_in_level">Skill level</Label>
+                                        <Select
+                                            value={walkInLevel}
+                                            onValueChange={(value) => setWalkInLevel(value as SkillLevel)}
+                                        >
+                                            <SelectTrigger id="walk_in_level" className="sm:w-36">
+                                                <SelectValue />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                                {skillLevels.map((level) => (
+                                                    <SelectItem key={level} value={level}>
+                                                        {skillLevelLabels[level]}
+                                                    </SelectItem>
+                                                ))}
+                                            </SelectContent>
+                                        </Select>
+                                    </div>
                                     <Button
                                         type="submit"
                                         variant="outline"
@@ -854,11 +879,22 @@ export default function OpenPlayManage({ session, stack }: Props) {
                         </CardContent>
                     </Card>
 
-                    <OpenPlayJoinQrCard session={session} />
+                    <div className="grid content-start gap-6">
+                        <OpenPlayJoinQrCard session={session} />
+                        {paddleStacking && <OpenPlayDisplayQrCard />}
+                    </div>
                 </div>
 
                 {stack ? (
-                    <OpenPlayStackBoard session={session} board={stack} staff />
+                    <>
+                        <OpenPlayStackBoard session={session} board={stack} staff />
+                        <div className="grid gap-6 xl:grid-cols-3">
+                            <div className="xl:col-span-2">
+                                <OpenPlayGameLog sessionId={session.id} games={stack.games ?? []} />
+                            </div>
+                            {stack.matching && <OpenPlayMatchingCard sessionId={session.id} settings={stack.matching} />}
+                        </div>
+                    </>
                 ) : (
                 /* Full width — brackets need every pixel they can get. */
                 <div className="grid w-full gap-6">

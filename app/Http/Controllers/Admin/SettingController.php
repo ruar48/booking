@@ -24,6 +24,8 @@ class SettingController extends Controller
                 ->where('group', '!=', 'bookings')
                 ->orWhere('key', '!=', 'unpaid_cancel_minutes'))
             ->where('group', '!=', 'notifications')
+            // Edited from an open play session's manage page.
+            ->where('group', '!=', 'open_play')
             ->get()
             ->groupBy('group');
 

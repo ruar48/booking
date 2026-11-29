@@ -36,6 +36,12 @@ class OpenPlaySessionPolicy
         return $this->update($user, $openPlaySession);
     }
 
+    /** Change the matching rules paddle-stacking sessions follow. */
+    public function configureMatching(User $user, OpenPlaySession $openPlaySession): bool
+    {
+        return $this->update($user, $openPlaySession);
+    }
+
     /**
      * Stack or pull one's own paddle: only a player holding a paid spot in
      * the session. Staff manage everyone else's through update().
