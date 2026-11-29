@@ -30,6 +30,7 @@ class UpdateOpenPlayMatchingRequest extends FormRequest
             'allow_override' => ['required', 'boolean'],
             'fewest_games_first' => ['required', 'boolean'],
             'allow_back_to_back' => ['required', 'boolean'],
+            'average_latecomers' => ['required', 'boolean'],
         ];
     }
 

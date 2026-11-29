@@ -33,6 +33,8 @@ final readonly class OpenPlayMatchingSettings
         public bool $fewestGamesFirst = true,
         /** Let players go straight back on, without resting for a game. */
         public bool $allowBackToBack = false,
+        /** Count latecomers as having played their level's average. Off: real games only. */
+        public bool $averageLatecomers = false,
     ) {}
 
     public static function current(): self
@@ -55,6 +57,7 @@ final readonly class OpenPlayMatchingSettings
             allowOverride: (bool) ($saved['allow_override'] ?? $defaults->allowOverride),
             fewestGamesFirst: (bool) ($saved['fewest_games_first'] ?? $defaults->fewestGamesFirst),
             allowBackToBack: (bool) ($saved['allow_back_to_back'] ?? $defaults->allowBackToBack),
+            averageLatecomers: (bool) ($saved['average_latecomers'] ?? $defaults->averageLatecomers),
         );
     }
 
@@ -84,6 +87,7 @@ final readonly class OpenPlayMatchingSettings
             'allow_override' => $this->allowOverride,
             'fewest_games_first' => $this->fewestGamesFirst,
             'allow_back_to_back' => $this->allowBackToBack,
+            'average_latecomers' => $this->averageLatecomers,
         ];
     }
 }

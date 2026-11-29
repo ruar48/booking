@@ -472,6 +472,7 @@ class OpenPlayStackService
             'waiting' => $waiting->map(fn (OpenPlayStackEntry $entry): array => [
                 ...$this->present($entry),
                 'resting' => $resting($entry),
+                'gamesCredit' => $settings->fewestGamesFirst && $settings->averageLatecomers ? $entry->games_credit : 0,
             ])->values()->all(),
             // Entry ids of the groups the next free courts would get.
             'nextUp' => array_map(
@@ -643,7 +644,7 @@ class OpenPlayStackService
     private function inCallingOrder(Collection $entries, OpenPlayMatchingSettings $settings): Collection
     {
         $order = fn (OpenPlayStackEntry $entry): array => [
-            $settings->fewestGamesFirst ? $entry->queueCount() : 0,
+            $settings->fewestGamesFirst ? $entry->queueCount($settings->averageLatecomers) : 0,
             $entry->position,
             $entry->id,
         ];
@@ -690,6 +691,7 @@ class OpenPlayStackService
     /**
      * The count someone joining the line starts from: the average of their
      * level, or of everyone when they are the first of it. Zero at the start.
+     * Always recorded, so the rule can be switched on mid-session.
      *
      * @param  Collection<int, OpenPlayStackEntry>  $active
      */

@@ -66,6 +66,8 @@ export type StackPlayer = {
     gamesPlayed: number;
     /** Waiting, but just finished a game: sits the next one out. */
     resting?: boolean;
+    /** Waiting: extra games a latecomer is counted as having played. */
+    gamesCredit?: number;
 };
 
 /** Registered but not stacked yet — staff only. */
@@ -113,6 +115,7 @@ export type MatchingSettings = {
     allow_override: boolean;
     fewest_games_first: boolean;
     allow_back_to_back: boolean;
+    average_latecomers: boolean;
 };
 
 /** A player as the public display shows them. */
@@ -126,7 +129,7 @@ export type DisplayPlayer = {
     gamesPlayed: number;
 };
 
-export type DisplayQueuePlayer = DisplayPlayer & { nextUp: boolean; resting: boolean };
+export type DisplayQueuePlayer = DisplayPlayer & { nextUp: boolean; resting: boolean; gamesCredit: number };
 
 export type DisplayCourt = {
     id: number;

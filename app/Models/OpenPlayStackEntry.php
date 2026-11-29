@@ -53,10 +53,10 @@ class OpenPlayStackEntry extends Model
         ];
     }
 
-    /** Games played for queueing: the real ones plus a latecomer's credit. */
-    public function queueCount(): int
+    /** Games played for queueing: the real ones, plus a latecomer's credit when it counts. */
+    public function queueCount(bool $withCredit = true): int
     {
-        return $this->games_played + $this->games_credit;
+        return $this->games_played + ($withCredit ? $this->games_credit : 0);
     }
 
     /**

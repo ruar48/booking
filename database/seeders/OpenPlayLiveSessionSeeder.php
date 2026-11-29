@@ -51,8 +51,8 @@ class OpenPlayLiveSessionSeeder extends Seeder
     ];
 
     /**
-     * Who arrived when (minutes ago), in order. The later waves join at the
-     * average count of their level.
+     * Who arrived when (minutes ago), in order. The later waves have played
+     * less than the first.
      */
     private const ARRIVALS = [
         self::STARTED_MINUTES_AGO => [

@@ -29,7 +29,12 @@ const switches: { key: Exclude<keyof MatchingSettings, 'max_team_gap'>; label: s
     {
         key: 'fewest_games_first',
         label: 'Fewest games first',
-        hint: 'Whoever has played least goes first, then whoever waited longest. Latecomers start at the average. Off: arrival order.',
+        hint: 'Whoever has played least goes first, then whoever waited longest. Off: arrival order.',
+    },
+    {
+        key: 'average_latecomers',
+        label: 'Latecomers start at the average',
+        hint: 'Counts walk-ins and late players as having played their level’s average. Off: 0 games always goes before 1 game.',
     },
     {
         key: 'allow_back_to_back',

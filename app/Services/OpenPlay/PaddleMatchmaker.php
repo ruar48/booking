@@ -213,7 +213,7 @@ class PaddleMatchmaker
             'order' => [
                 $settings->prioritizeSameLevel && $mixed ? 1 : 0,
                 $this->levelGap($teams),
-                $settings->fewestGamesFirst ? $group->sum(fn (OpenPlayStackEntry $entry): int => $entry->queueCount()) : 0,
+                $settings->fewestGamesFirst ? $group->sum(fn (OpenPlayStackEntry $entry): int => $entry->queueCount($settings->averageLatecomers)) : 0,
                 ...array_map(fn (OpenPlayStackEntry $entry): int => $places[$entry->id], $entries),
             ],
         ];

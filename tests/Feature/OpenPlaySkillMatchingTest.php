@@ -670,3 +670,19 @@ it('gives no make-up games after a break, and never lowers a count', function ()
     expect($back($players[0]))->toBe(3)
         ->and($back($players[1]))->toBe(4);
 });
+
+it('puts a latecomer with no games ahead of everyone who has played, unless latecomers start at the average', function (bool $average, bool $latecomerFirst) {
+    OpenPlayMatchingSettings::save(['auto_assign' => false, 'average_latecomers' => $average]);
+    $session = skillSession();
+    $players = skillStack($session, 'III');
+    $session->stackEntries()->update(['games_played' => 1]);
+    [$latecomer] = skillStack($session, 'I');
+
+    $waiting = app(OpenPlayStackService::class)->board($session)['waiting'];
+
+    expect(array_column($waiting, 'playerId'))
+        ->toBe($latecomerFirst ? [$latecomer, ...$players] : [...$players, $latecomer]);
+})->with([
+    'real games' => [false, true],
+    'average' => [true, false],
+]);
