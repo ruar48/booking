@@ -1,32 +1,24 @@
 import { bestVoicesFirst } from '@/lib/voice-quality';
 
 /**
- * Speaks announcements one at a time with the browser's own voice, after a
- * chime. One per page: there is one speaker to share.
+ * Speaks announcements one at a time with the best voice the browser has,
+ * after a chime. One per page: there is one speaker to share.
  *
- * Browsers allow no sound until the page is tapped, so it always starts off
- * and start() must be called from a click.
+ * Browsers allow no sound until the page has been tapped once. Until then it
+ * shows each announcement as a caption, and the first tap anywhere (or key)
+ * lets it speak. Browsers set to allow autoplay need no tap.
  */
-
-export type AnnouncerSettings = {
-    /** Null for the device's best English voice. */
-    voiceURI: string | null;
-    rate: number;
-    volume: number;
-};
 
 export type AnnouncerState = {
     on: boolean;
+    /** Whether the browser lets this page make sound yet. */
+    unlocked: boolean;
     /** Being announced now; shown as a caption. */
     current: string | null;
-    last: string | null;
-    /** English ones, best sounding first. */
-    voices: SpeechSynthesisVoice[];
-    settings: AnnouncerSettings;
 };
 
-const STORAGE_KEY = 'open-play-announcer';
-const DEFAULTS: AnnouncerSettings = { voiceURI: null, rate: 0.95, volume: 1 };
+const RATE = 0.95;
+const CHIME_VOLUME = 0.4;
 
 /** Never let more than this pile up: old news isn't worth hearing. */
 const MAX_WAITING = 4;
@@ -34,10 +26,13 @@ const MAX_WAITING = 4;
 /** A device with no voice still shows the caption this long. */
 const MIN_CAPTION_MS = 5000;
 
-let state: AnnouncerState = { on: false, current: null, last: null, voices: [], settings: DEFAULTS };
+const GESTURES = ['click', 'touchend', 'keydown'] as const;
+
+let state: AnnouncerState = { on: false, unlocked: false, current: null };
 const serverState = state;
 const listeners = new Set<() => void>();
 
+let voices: SpeechSynthesisVoice[] = [];
 let waiting: string[] = [];
 let running = false;
 /** Bumped by stop(), so an announcement cut short doesn't carry on. */
@@ -57,9 +52,33 @@ function synth(): SpeechSynthesis | null {
 }
 
 function loadVoices(): void {
-    const english = (synth()?.getVoices() ?? []).filter((voice) => /^en([-_]|$)/i.test(voice.lang));
+    voices = bestVoicesFirst(
+        (synth()?.getVoices() ?? []).filter((voice) => /^en([-_]|$)/i.test(voice.lang)),
+    );
+}
 
-    update({ voices: bestVoicesFirst(english) });
+function markUnlocked(): void {
+    GESTURES.forEach((gesture) => document.removeEventListener(gesture, unlock, true));
+
+    if (!state.unlocked) {
+        update({ unlocked: true });
+    }
+}
+
+/** Runs inside the visitor's first tap or key press. */
+function unlock(): void {
+    void audio?.resume().catch(() => {});
+
+    const speech = synth();
+
+    // Phones only allow later speech once some has been started by a tap.
+    if (speech && !speech.speaking) {
+        const silence = new SpeechSynthesisUtterance(' ');
+        silence.volume = 0;
+        speech.speak(silence);
+    }
+
+    markUnlocked();
 }
 
 function keepAwake(): void {
@@ -92,28 +111,34 @@ export const announcer = {
 
     getServerState: () => serverState,
 
-    /** Whether this device can speak; without it there is the chime and caption. */
-    canSpeak: () => synth() !== null,
-
-    /** Call from a click. */
     start(): void {
         if (state.on) {
             return;
         }
 
-        try {
-            audio ??= new AudioContext();
-            void audio.resume();
-        } catch {
-            audio = null;
-        }
-
-        update({ on: true, settings: readSettings() });
+        update({ on: true });
         loadVoices();
         synth()?.addEventListener?.('voiceschanged', loadVoices);
         document.addEventListener('visibilitychange', keepAwake);
         keepAwake();
-        announcer.say('Announcements are on.');
+
+        try {
+            audio ??= new AudioContext();
+        } catch {
+            audio = null;
+        }
+
+        if (state.unlocked) {
+            return;
+        }
+
+        GESTURES.forEach((gesture) => document.addEventListener(gesture, unlock, true));
+
+        // Allowed from the start when the browser is set to autoplay.
+        if (audio?.state === 'running' || navigator.userActivation?.hasBeenActive) {
+            void audio?.resume().catch(() => {});
+            markUnlocked();
+        }
     },
 
     stop(): void {
@@ -123,6 +148,7 @@ export const announcer = {
         synth()?.cancel();
         synth()?.removeEventListener?.('voiceschanged', loadVoices);
         document.removeEventListener('visibilitychange', keepAwake);
+        GESTURES.forEach((gesture) => document.removeEventListener(gesture, unlock, true));
         void wakeLock?.release().catch(() => {});
         wakeLock = null;
         update({ on: false, current: null });
@@ -136,33 +162,7 @@ export const announcer = {
         waiting = [...waiting, text].slice(-MAX_WAITING);
         void run();
     },
-
-    repeat(): void {
-        if (state.last) {
-            announcer.say(state.last);
-        }
-    },
-
-    configure(changes: Partial<AnnouncerSettings>): void {
-        const settings = { ...state.settings, ...changes };
-
-        update({ settings });
-
-        try {
-            window.localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
-        } catch {
-            // Private browsing: the choice lasts until the page closes.
-        }
-    },
 };
-
-function readSettings(): AnnouncerSettings {
-    try {
-        return { ...DEFAULTS, ...JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? '{}') };
-    } catch {
-        return DEFAULTS;
-    }
-}
 
 async function run(): Promise<void> {
     if (running) {
@@ -177,16 +177,19 @@ async function run(): Promise<void> {
         waiting = waiting.slice(1);
         const startedAt = Date.now();
 
-        update({ current: text, last: text });
-        await chime();
+        update({ current: text });
 
-        // A sentence at a time: some browsers cut long speech short.
-        for (const sentence of text.match(/[^.!?]+[.!?]*/g) ?? [text]) {
-            if (mine !== generation) {
-                return;
+        if (state.unlocked) {
+            await chime();
+
+            // A sentence at a time: some browsers cut long speech short.
+            for (const sentence of text.match(/[^.!?]+[.!?]*/g) ?? [text]) {
+                if (mine !== generation) {
+                    return;
+                }
+
+                await speak(sentence.trim());
             }
-
-            await speak(sentence.trim());
         }
 
         await pause(Math.max(0, MIN_CAPTION_MS - (Date.now() - startedAt)));
@@ -209,10 +212,9 @@ function speak(sentence: string): Promise<void> {
 
     return new Promise((resolve) => {
         utterance = new SpeechSynthesisUtterance(sentence);
-        utterance.voice = chosenVoice();
+        utterance.voice = voices[0] ?? null;
         utterance.lang = utterance.voice?.lang ?? 'en-US';
-        utterance.rate = state.settings.rate;
-        utterance.volume = state.settings.volume;
+        utterance.rate = RATE;
 
         // Some devices never report the end. Don't let one hold up the rest.
         let timer = window.setTimeout(finish, 4000);
@@ -235,12 +237,6 @@ function speak(sentence: string): Promise<void> {
     });
 }
 
-function chosenVoice(): SpeechSynthesisVoice | null {
-    const { voices, settings } = state;
-
-    return voices.find((voice) => voice.voiceURI === settings.voiceURI) ?? voices[0] ?? null;
-}
-
 /** Two rising notes, made here so there is no sound file to load. */
 async function chime(): Promise<void> {
     if (!audio) {
@@ -253,6 +249,11 @@ async function chime(): Promise<void> {
         // Phones suspend it when a call or another app takes the speaker.
         await Promise.race([context.resume(), pause(500)]);
 
+        // Notes set now would all sound later, whenever it resumes.
+        if (context.state !== 'running') {
+            return;
+        }
+
         [660, 880].forEach((frequency, index) => {
             const start = context.currentTime + index * 0.22;
             const tone = context.createOscillator();
@@ -260,7 +261,7 @@ async function chime(): Promise<void> {
 
             tone.frequency.value = frequency;
             gain.gain.setValueAtTime(0.0001, start);
-            gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, 0.4 * state.settings.volume), start + 0.03);
+            gain.gain.exponentialRampToValueAtTime(CHIME_VOLUME, start + 0.03);
             gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.5);
             tone.connect(gain).connect(context.destination);
             tone.start(start);

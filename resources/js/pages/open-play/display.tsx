@@ -3,7 +3,7 @@ import { Layers, QrCode as QrCodeIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 
-import { AnnouncementCaption, SoundButton, SoundSettings } from '@/components/open-play-announcer';
+import { AnnouncementCaption } from '@/components/open-play-announcer';
 import {
     CourtPanel,
     DisplayPanel,
@@ -82,13 +82,13 @@ export default function OpenPlayDisplayPage({ level: initialLevel, display, hist
     const results = (
         <>
             <MatchLogPanel games={games} history={history} level={level} hasSession={session !== null} />
-            <LeaderboardPanel leaderboards={leaderboards} level={level} hasSession={session !== null} />
+            <LeaderboardPanel leaderboards={leaderboards} hasSession={session !== null} />
         </>
     );
     const hasNextUp = queue.some((player) => player.nextUp);
 
     return (
-        <div className="min-h-svh bg-brand-navy-dark text-white">
+        <div className="min-h-svh bg-slate-100 text-brand-navy">
             <Head title="Pickleball Open Play — live">
                 <meta name="robots" content="noindex" />
             </Head>
@@ -99,22 +99,21 @@ export default function OpenPlayDisplayPage({ level: initialLevel, display, hist
                         <img src={brand.logo} alt="" className="size-12 shrink-0 object-contain 2xl:size-20" />
                         <div className="min-w-0">
                             <h1 className="text-xl font-extrabold sm:text-2xl 2xl:text-5xl">Pickleball Open Play</h1>
-                            <p className="truncate text-sm text-slate-300 2xl:text-xl">
+                            <p className="truncate text-sm text-slate-600 2xl:text-xl">
                                 {session ? session.title : brand.name}
                                 {' · '}
                                 {level ? skillLevelLabels[level] : 'All levels'}
                             </p>
                         </div>
                     </div>
-                    <div className="flex flex-wrap items-center gap-3">
-                        <SoundButton />
+                    <div className="flex items-center gap-3">
                         <LiveStatus status={session?.status ?? null} online={online} />
                         <DisplayClock />
                         <button
                             type="button"
                             onClick={() => setShowQr(!showQr)}
                             aria-expanded={showQr}
-                            className="flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-2 text-sm font-semibold hover:bg-white/20 2xl:hidden"
+                            className="flex items-center gap-1.5 rounded-full bg-slate-200 px-3 py-2 text-sm font-semibold hover:bg-slate-300 2xl:hidden"
                         >
                             <QrCodeIcon className="size-4" />
                             Share
@@ -123,13 +122,12 @@ export default function OpenPlayDisplayPage({ level: initialLevel, display, hist
                 </header>
 
                 {showQr && <DisplayQr className="2xl:hidden" />}
-                <SoundSettings display={display} />
 
                 <LevelFilter level={level} onChange={chooseLevel} />
 
                 {session === null ? (
                     <>
-                        <p className="rounded-2xl bg-white/5 p-10 text-center text-slate-300 2xl:text-2xl">
+                        <p className="rounded-2xl border border-slate-200 bg-white p-10 text-center text-slate-600 2xl:text-2xl">
                             No open play session has been scheduled yet.
                         </p>
                         <div className="grid content-start gap-4 lg:grid-cols-2 2xl:gap-6">{results}</div>
@@ -137,7 +135,7 @@ export default function OpenPlayDisplayPage({ level: initialLevel, display, hist
                 ) : (
                     <>
                         {session.status !== 'live' && (
-                            <p className="rounded-2xl bg-white/5 p-4 text-center text-slate-200 2xl:text-2xl">
+                            <p className="rounded-2xl border border-slate-200 bg-white p-4 text-center text-slate-700 2xl:text-2xl">
                                 {session.status === 'upcoming'
                                     ? `Next session starts ${formatDateTime(session.startsAt)}.`
                                     : 'This session has ended. Here are its results.'}
@@ -152,7 +150,7 @@ export default function OpenPlayDisplayPage({ level: initialLevel, display, hist
                                     <CourtPanel key={court.id} court={court} playersPerCourt={playersPerCourt} />
                                 ))}
                                 {courts.length === 0 && (
-                                    <p className="rounded-2xl bg-white/5 p-6 text-center text-slate-300 sm:col-span-2">
+                                    <p className="rounded-2xl border border-slate-200 bg-white p-6 text-center text-slate-600 sm:col-span-2">
                                         Courts appear here once the organizer sets them up.
                                     </p>
                                 )}
@@ -161,11 +159,11 @@ export default function OpenPlayDisplayPage({ level: initialLevel, display, hist
                             <div className="grid content-start gap-4 lg:col-span-4 lg:row-span-2 lg:row-start-1 2xl:gap-6">
                                 <DisplayPanel
                                     title="Live paddle queue"
-                                    icon={<Layers className="size-5 text-brand-lime 2xl:size-7" />}
+                                    icon={<Layers className="size-5 text-brand-court 2xl:size-7" />}
                                     aside={<Pill tone="gray">{queue.length} waiting</Pill>}
                                 >
                                     {queue.length >= playersPerCourt && !hasNextUp && (
-                                        <p className="mb-3 rounded-xl bg-white/5 px-3 py-2 text-xs text-slate-300 2xl:text-base">
+                                        <p className="mb-3 rounded-xl bg-slate-100 px-3 py-2 text-xs text-slate-600 2xl:text-base">
                                             {queue.some((player) => player.resting)
                                                 ? 'Waiting for more players: those who just finished sit out a game.'
                                                 : 'Waiting for enough players of compatible levels. Everyone keeps their place in line.'}
@@ -240,7 +238,7 @@ function MatchLogPanel({
             {view === 'past' && history.last_page > 1 && (
                 <div className="mt-3 flex items-center justify-between text-sm 2xl:text-lg">
                     <PageLink href={history.prev_page_url}>Newer</PageLink>
-                    <span className="text-slate-400">
+                    <span className="text-slate-500">
                         Page {history.current_page} of {history.last_page}
                     </span>
                     <PageLink href={history.next_page_url}>Older</PageLink>
@@ -258,12 +256,12 @@ function PageLink({ href, children }: { href: string | null; children: ReactNode
             preserveState
             preserveScroll
             replace
-            className="rounded-full bg-white/10 px-4 py-1.5 font-semibold hover:bg-white/20"
+            className="rounded-full bg-slate-200 px-4 py-1.5 font-semibold hover:bg-slate-300"
         >
             {children}
         </Link>
     ) : (
-        <span className="px-4 py-1.5 text-slate-600">{children}</span>
+        <span className="px-4 py-1.5 text-slate-400">{children}</span>
     );
 }
 
@@ -275,7 +273,7 @@ function LiveStatus({ status, online }: { status: 'live' | 'upcoming' | 'ended' 
     if (status === 'live') {
         return (
             <Pill tone="green">
-                <span className="size-2 animate-pulse rounded-full bg-emerald-400" />
+                <span className="size-2 animate-pulse rounded-full bg-emerald-600" />
                 LIVE
             </Pill>
         );
@@ -298,7 +296,7 @@ function DisplayClock() {
             <p className="text-lg font-bold tabular-nums 2xl:text-4xl">
                 {date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
             </p>
-            <p className="text-xs text-slate-400 2xl:text-lg">
+            <p className="text-xs text-slate-500 2xl:text-lg">
                 {date.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })}
             </p>
         </div>
@@ -311,7 +309,7 @@ function DisplayQr({ className }: { className?: string }) {
     const url = typeof window === 'undefined' ? path : `${window.location.origin}${path}`;
 
     return (
-        <div className={cn('flex items-center gap-4 rounded-2xl bg-white p-4 text-brand-navy', className)}>
+        <div className={cn('flex items-center gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm', className)}>
             <QrCode value={url} size={120} className="shrink-0" />
             <div className="min-w-0">
                 <p className="font-bold 2xl:text-xl">Follow along on your phone</p>

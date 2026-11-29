@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\OpenPlay\OpenPlayAnnouncementController;
 use App\Http\Controllers\OpenPlay\OpenPlayBracketController;
 use App\Http\Controllers\OpenPlay\OpenPlayBracketMatchController;
 use App\Http\Controllers\OpenPlay\OpenPlayController;
@@ -35,6 +36,7 @@ Route::prefix('open-play/{open_play}')->name('open-play.')->group(function () {
     Route::post('courts/{resource}/assign', [OpenPlayStackController::class, 'assign'])->scopeBindings()->name('courts.assign');
     Route::patch('stack-games/{stackGame}/result', [OpenPlayStackController::class, 'result'])->scopeBindings()->name('stack-games.result');
     Route::put('matching', [OpenPlayMatchingController::class, 'update'])->name('matching.update');
+    Route::put('announcements', [OpenPlayAnnouncementController::class, 'update'])->name('announcements.update');
 });
 
 Route::delete('open-play-registrations/{registration}', [OpenPlayRegistrationController::class, 'destroy'])->name('open-play.registrations.destroy');

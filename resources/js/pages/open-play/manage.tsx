@@ -17,6 +17,7 @@ import type { FormEvent} from 'react';
 import { useState } from 'react';
 
 import { ConfirmDialog } from '@/components/confirm-dialog';
+import { OpenPlayAnnouncementsCard } from '@/components/open-play-announcements-card';
 import { OpenPlayDisplayQrCard } from '@/components/open-play-display-qr-card';
 import {
     BracketTree,
@@ -892,7 +893,15 @@ export default function OpenPlayManage({ session, stack }: Props) {
                             <div className="xl:col-span-2">
                                 <OpenPlayGameLog sessionId={session.id} games={stack.games ?? []} />
                             </div>
-                            {stack.matching && <OpenPlayMatchingCard sessionId={session.id} settings={stack.matching} />}
+                            <div className="grid content-start gap-6">
+                                <OpenPlayAnnouncementsCard
+                                    sessionId={session.id}
+                                    enabled={stack.announcements ?? true}
+                                />
+                                {stack.matching && (
+                                    <OpenPlayMatchingCard sessionId={session.id} settings={stack.matching} />
+                                )}
+                            </div>
                         </div>
                     </>
                 ) : (

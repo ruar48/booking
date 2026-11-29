@@ -19,6 +19,7 @@ use App\Models\User;
 use App\Services\OpenPlay\OpenPlayDisplayService;
 use App\Services\OpenPlay\PaddleGameService;
 use App\Services\OpenPlay\PaddleMatchmaker;
+use App\Support\OpenPlayAnnouncementSettings;
 use App\Support\OpenPlayMatchingSettings;
 use Closure;
 use Illuminate\Support\Collection;
@@ -491,6 +492,7 @@ class OpenPlayStackService
             'notStacked' => $this->notStacked($session, $entries->pluck('player_id')),
             'games' => $this->games->history($session, self::STAFF_GAMES),
             'matching' => $settings->toArray(),
+            'announcements' => OpenPlayAnnouncementSettings::enabled(),
         ];
     }
 

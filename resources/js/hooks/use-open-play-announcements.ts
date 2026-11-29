@@ -13,9 +13,9 @@ const ASLEEP_MS = 150000;
 const WAKING_MS = 30000;
 
 /**
- * Announces what changes on the live display while sound is on. Nothing is
- * said for the state the page opened with, nor for what was missed while the
- * device slept.
+ * Announces what changes on the live display, unless staff turned it off.
+ * Nothing is said for the state the page opened with, nor for what was missed
+ * while the device slept.
  */
 export function useOpenPlayAnnouncements(display: OpenPlayDisplay): void {
     const previous = useRef(display);
@@ -34,9 +34,18 @@ export function useOpenPlayAnnouncements(display: OpenPlayDisplay): void {
 
         return () => {
             window.clearInterval(interval);
-            announcer.stop();
         };
     }, []);
+
+    useEffect(() => {
+        if (!display.announcements) {
+            return;
+        }
+
+        announcer.start();
+
+        return () => announcer.stop();
+    }, [display.announcements]);
 
     useEffect(() => {
         const before = previous.current;

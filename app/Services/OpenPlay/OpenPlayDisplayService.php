@@ -6,9 +6,11 @@ use App\Enums\MatchStatus;
 use App\Enums\OpenPlayFormat;
 use App\Enums\OpenPlayStackStatus;
 use App\Enums\SkillLevel;
+use App\Events\OpenPlayDisplayUpdated;
 use App\Models\OpenPlayMatch;
 use App\Models\OpenPlaySession;
 use App\Services\OpenPlayStackService;
+use App\Support\OpenPlayAnnouncementSettings;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
@@ -47,6 +49,15 @@ class OpenPlayDisplayService
         return Cache::remember(self::CACHE_KEY, self::CACHE_SECONDS, fn (): array => $this->build());
     }
 
+    /** Turns the voice on or off on every open display. */
+    public function setAnnouncements(bool $enabled): void
+    {
+        OpenPlayAnnouncementSettings::save($enabled);
+
+        Cache::forget(self::CACHE_KEY);
+        OpenPlayDisplayUpdated::broadcastSafely();
+    }
+
     /**
      * Finished games from every session, latest first.
      */
@@ -78,6 +89,7 @@ class OpenPlayDisplayService
         if ($session === null) {
             return [
                 'session' => null,
+                'announcements' => OpenPlayAnnouncementSettings::enabled(),
                 'playersPerCourt' => 4,
                 'courts' => [],
                 'queue' => [],
@@ -123,6 +135,7 @@ class OpenPlayDisplayService
                 'endsAt' => $session->ends_at?->toIso8601String(),
                 'status' => $this->status($session),
             ],
+            'announcements' => OpenPlayAnnouncementSettings::enabled(),
             'playersPerCourt' => $board['playersPerCourt'],
             'courts' => $courts,
             'queue' => $ended ? [] : array_map(fn (array $player): array => [
@@ -221,14 +234,14 @@ class OpenPlayDisplayService
     }
 
     /**
-     * @return array<string, list<array<string, mixed>>>
+     * @return list<array<string, mixed>>
      */
     private function publicStandings(?OpenPlaySession $session): array
     {
-        return array_map(fn (array $rows): array => array_map(
+        return array_map(
             fn (array $row): array => [...$row, 'name' => $this->publicName($row['name'])],
-            $rows,
-        ), $this->leaderboard->standings($session));
+            $this->leaderboard->standings($session),
+        );
     }
 
     /** "Sarah Jane Mendoza" → "Sarah M." */

@@ -144,14 +144,13 @@ export type LeaderboardRow = {
     rank: number;
     name: string;
     avatar: string | null;
-    points: number;
     games: number;
     wins: number;
     losses: number;
     winRate: number;
 };
 
-export type Leaderboards = Record<'session' | 'allTime', Record<SkillLevel, LeaderboardRow[]>>;
+export type Leaderboards = Record<'session' | 'allTime', LeaderboardRow[]>;
 
 /** OpenPlayDisplayService::current(). */
 export type OpenPlayDisplay = {
@@ -162,6 +161,8 @@ export type OpenPlayDisplay = {
         endsAt: string | null;
         status: 'live' | 'upcoming' | 'ended';
     } | null;
+    /** Whether displays speak; staff's switch. */
+    announcements: boolean;
     playersPerCourt: number;
     courts: DisplayCourt[];
     queue: DisplayQueuePlayer[];
@@ -195,6 +196,8 @@ export type OpenPlayStackBoard = {
     games?: PaddleGame[];
     /** Staff only. */
     matching?: MatchingSettings;
+    /** Staff only: whether displays speak. */
+    announcements?: boolean;
 };
 
 export type OpenPlayRegistration = {

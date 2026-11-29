@@ -2,8 +2,9 @@ import type { DisplayPlayer, OpenPlayDisplay, PaddleGame } from '@/types/booking
 
 /**
  * What to say out loud after the live display changed from one state to the
- * next: one announcement per court (how its game ended, then who plays there
- * now), then who should get ready. Empty when nothing worth saying happened.
+ * next: one announcement per court whose game ended or began (the result, then
+ * who plays there now), and, when staff show a running score, who should get
+ * ready. Empty when nothing worth saying happened.
  *
  * Built from the display's own data, so every device says the same thing and
  * nothing is said that isn't already on the screen.
@@ -15,6 +16,7 @@ export function announcementsFor(before: OpenPlayDisplay, after: OpenPlayDisplay
 
     const say = speakableNames(after);
     const announcements: string[] = [];
+    let scoreShown = false;
 
     for (const court of after.courts) {
         const previous = before.courts.find((other) => other.id === court.id);
@@ -27,6 +29,11 @@ export function announcementsFor(before: OpenPlayDisplay, after: OpenPlayDisplay
         const endedNumber = previous.game && previous.game.number !== court.game?.number ? previous.game.number : null;
         const ended = endedNumber === null ? undefined : after.games.find((game) => game.number === endedNumber);
         const started = court.game !== null && court.game.number !== previous.game?.number;
+
+        if (court.game?.score && !started && court.game.score.join() !== previous.game?.score?.join()) {
+            scoreShown = true;
+        }
+
         const parts: string[] = [];
 
         // A game that was called off isn't among the finished ones.
@@ -49,18 +56,11 @@ export function announcementsFor(before: OpenPlayDisplay, after: OpenPlayDisplay
 
     const next = after.queue.filter((player) => player.nextUp);
 
-    if (announcements.length > 0 && next.length > 0) {
-        announcements[announcements.length - 1] += ` Next in line, please get ready: ${list(next.map(say))}.`;
+    if (scoreShown && next.length > 0) {
+        announcements.push(`Next in line, please get ready: ${list(next.map(say))}.`);
     }
 
     return announcements;
-}
-
-/** Who is next right now, for trying out the voice. */
-export function nextInLine(display: OpenPlayDisplay): string | null {
-    const next = display.queue.filter((player) => player.nextUp);
-
-    return next.length === 0 ? null : `Next in line, please get ready: ${list(next.map(speakableNames(display)))}.`;
 }
 
 function resultSentence(court: string, game: PaddleGame, say: (player: { name: string }) => string): string {

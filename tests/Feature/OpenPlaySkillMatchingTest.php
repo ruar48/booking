@@ -278,7 +278,7 @@ it('never changes a registered level', function () {
     expect(Player::query()->find($a)->experience_level)->toBe('advanced');
 });
 
-it('records the result, returns the players to the line and ranks them by level', function () {
+it('records the result, returns the players to the line and ranks every level together', function () {
     $session = skillSession();
     skillStack($session, 'AAII');
     $court = $session->resources()->sole();
@@ -296,11 +296,12 @@ it('records the result, returns the players to the line and ranks them by level'
 
     $standings = app(OpenPlayLeaderboard::class)->standings($session);
 
-    expect($standings['beginner'])->toBe([])
-        ->and($standings['advanced'])->toHaveCount(2)
-        ->and($standings['intermediate'])->toHaveCount(2)
-        ->and($standings['advanced'][0])->toMatchArray(['rank' => 1, 'wins' => 1, 'losses' => 0, 'points' => 11, 'games' => 1, 'winRate' => 100])
-        ->and($standings['advanced'][1])->toMatchArray(['rank' => 2, 'wins' => 0, 'losses' => 1, 'points' => 8, 'games' => 1, 'winRate' => 0]);
+    expect($standings)->toHaveCount(4)
+        ->and(array_column($standings, 'rank'))->toBe([1, 2, 3, 4])
+        ->and($standings[0])->toMatchArray(['wins' => 1, 'losses' => 0, 'games' => 1, 'winRate' => 100])
+        ->and($standings[1])->toMatchArray(['wins' => 1, 'losses' => 0])
+        ->and($standings[3])->toMatchArray(['wins' => 0, 'losses' => 1, 'games' => 1, 'winRate' => 0])
+        ->and($standings[0])->not->toHaveKey('points');
 });
 
 it('still finishes a game without a score, which counts for nobody', function () {
@@ -312,7 +313,7 @@ it('still finishes a game without a score, which counts for nobody', function ()
         ->assertSessionHasNoErrors();
 
     expect($session->stackGames()->where('status', MatchStatus::Completed)->sole()->winningTeam())->toBeNull()
-        ->and(app(OpenPlayLeaderboard::class)->standings($session)['beginner'])->toBe([]);
+        ->and(app(OpenPlayLeaderboard::class)->standings($session))->toBe([]);
 });
 
 it('rejects a tied or half-entered final score', function (array $score) {
@@ -339,7 +340,7 @@ it('follows a corrected result without counting it twice', function () {
         ->patch(route('open-play.stack-games.result', [$session, $game]), ['team1_score' => 5, 'team2_score' => 11])
         ->assertRedirect();
 
-    $rows = collect(app(OpenPlayLeaderboard::class)->standings()['beginner']);
+    $rows = collect(app(OpenPlayLeaderboard::class)->standings());
 
     expect($game->fresh()->winningTeam())->toBe(2)
         ->and($rows->sum('wins'))->toBe(2)
@@ -698,3 +699,24 @@ it('puts a latecomer with no games ahead of everyone who has played, unless late
     'real games' => [false, true],
     'average' => [true, false],
 ]);
+
+it('speaks on every display until staff turn announcements off', function () {
+    $session = skillSession();
+    $announcing = fn (bool $on) => $this->get(route('open-play.display'))
+        ->assertInertia(fn (Assert $page) => $page->where('display.announcements', $on));
+
+    $announcing(true);
+
+    $member = User::factory()->create(['email_verified_at' => now()]);
+    $member->assignRole(RoleEnum::Player->value);
+    $this->actingAs($member)->put(route('open-play.announcements.update', $session), ['enabled' => false]);
+    $announcing(true);
+
+    $this->actingAs(skillStaff())
+        ->put(route('open-play.announcements.update', $session), ['enabled' => false])
+        ->assertSessionHasNoErrors();
+    $announcing(false);
+
+    $this->put(route('open-play.announcements.update', $session), ['enabled' => true]);
+    $announcing(true);
+});
