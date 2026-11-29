@@ -394,6 +394,57 @@ it('swaps a called player and gives the one swapped out their place back', funct
         ->and($session->stackGames()->where('status', MatchStatus::InProgress)->count())->toBe(1);
 });
 
+it('keeps the teams staff choose, and balances only the players left over', function () {
+    OpenPlayMatchingSettings::save(['auto_assign' => false]);
+    $session = skillSession();
+    $players = skillStack($session, 'IIBB');
+    $court = $session->resources()->sole();
+    $entryIds = $session->stackEntries()->pluck('id', 'player_id');
+    [$i1, $i2, $b1, $b2] = array_map(fn (int $player): int => $entryIds[$player], $players);
+    $assign = fn (array $teams) => $this->actingAs(skillStaff())->post(route('open-play.courts.assign', [$session, $court]), [
+        'entry_ids' => [$i1, $i2, $b1, $b2],
+        'override' => true,
+        'teams' => $teams,
+    ]);
+    $team = fn (int $number): array => $session->stackGames()->where('status', MatchStatus::InProgress)->sole()
+        ->players()->where('team', $number)->orderBy('player_id')->pluck('player_id')->all();
+
+    // Balancing would never pair the two Intermediates.
+    $assign([$i1 => 2, $i2 => 2]);
+    expect($team(1))->toBe([$players[2], $players[3]])
+        ->and($team(2))->toBe([$players[0], $players[1]]);
+
+    // Changing partners on a court already in play.
+    $assign([$i1 => 1, $b2 => 1, $i2 => 2, $b1 => 2]);
+    expect($team(1))->toBe([$players[0], $players[3]])
+        ->and($team(2))->toBe([$players[1], $players[2]]);
+
+    // Three on one team is refused, and the game goes on.
+    $assign([$i1 => 1, $i2 => 1, $b1 => 1]);
+    expect($team(1))->toBe([$players[0], $players[3]]);
+
+    $assign([$i1 => 3])->assertSessionHasErrors('teams.'.$i1);
+});
+
+it('holds chosen teams to the team gap unless overridden', function () {
+    OpenPlayMatchingSettings::save(['auto_assign' => false, 'mix_intermediate_beginner' => true, 'max_team_gap' => 0]);
+    $session = skillSession();
+    skillStack($session, 'IIBB');
+    $court = $session->resources()->sole();
+    $ids = $session->stackEntries()->orderBy('position')->pluck('id')->all();
+    $assign = fn (bool $override) => $this->actingAs(skillStaff())->post(route('open-play.courts.assign', [$session, $court]), [
+        'entry_ids' => $ids,
+        'override' => $override,
+        'teams' => [$ids[0] => 1, $ids[1] => 1],
+    ]);
+
+    $assign(false);
+    expect(skillOnCourt($session))->toBe('');
+
+    $assign(true);
+    expect(skillOnCourt($session))->toBe('BBII');
+});
+
 it('honours the switches for manual assignment and overrides', function () {
     OpenPlayMatchingSettings::save(['auto_assign' => false, 'allow_override' => false]);
     $session = skillSession();

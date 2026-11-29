@@ -1,5 +1,5 @@
 import { router } from '@inertiajs/react';
-import { CircleCheck, Megaphone, UserCog } from 'lucide-react';
+import { CircleCheck, Megaphone, Shuffle, UserCog } from 'lucide-react';
 import { useState } from 'react';
 
 import { SkillLevelBadge } from '@/components/skill-level-badge';
@@ -15,13 +15,16 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { isTeamPinned, pinToTeam, shuffleTeams } from '@/lib/open-play-shuffle';
+import type { CourtPick } from '@/lib/open-play-shuffle';
+import { cn } from '@/lib/utils';
+import type { OpenPlayStackBoard as Board, StackCourt } from '@/types/booking';
 import {
     assign as assignCourt,
     call as callNext,
     finish as finishCourt,
     score as updateScore,
 } from '@/routes/open-play/courts';
-import type { OpenPlayStackBoard as Board, StackCourt } from '@/types/booking';
 
 const visit = { preserveScroll: true, preserveState: true } as const;
 
@@ -146,20 +149,55 @@ export function OpenPlayCourtControls({ sessionId, court, board }: Props) {
 
 function ChoosePlayersDialog({ sessionId, court, board, onClose }: Props & { onClose: () => void }) {
     const playing = court.players.length > 0;
-    const [chosen, setChosen] = useState<number[]>(court.players.map((player) => player.id));
+    const [picks, setPicks] = useState<CourtPick[]>(
+        court.players.map((player) => ({
+            id: player.id,
+            team: player.team === 1 || player.team === 2 ? player.team : null,
+            pinned: false,
+            drawn: false,
+        })),
+    );
     const [override, setOverride] = useState(playing);
     const [saving, setSaving] = useState(false);
+    const [noGame, setNoGame] = useState(false);
 
-    const full = chosen.length === board.playersPerCourt;
+    const { matching } = board;
+    const players = [...court.players, ...board.waiting];
+    const full = picks.length === board.playersPerCourt;
+    const perTeam = board.playersPerCourt / 2;
+    const doubles = perTeam > 1;
+
+    const change = (next: CourtPick[]) => {
+        setPicks(next);
+        setNoGame(false);
+    };
 
     const toggle = (id: number) =>
-        setChosen(chosen.includes(id) ? chosen.filter((other) => other !== id) : [...chosen, id]);
+        change(
+            picks.some((pick) => pick.id === id)
+                ? picks.filter((pick) => pick.id !== id)
+                : [...picks, { id, team: null, pinned: false, drawn: false }],
+        );
+
+    const shuffle = () => {
+        const next = matching && shuffleTeams({ picks, players, size: board.playersPerCourt, matching, override });
+
+        if (next) {
+            change(next);
+        } else {
+            setNoGame(true);
+        }
+    };
 
     const save = () => {
         setSaving(true);
         router.post(
             assignCourt([sessionId, court.id]).url,
-            { entry_ids: chosen, override },
+            {
+                entry_ids: picks.map((pick) => pick.id),
+                override,
+                teams: Object.fromEntries(picks.flatMap(({ id, team }) => (team === null ? [] : [[id, team]]))),
+            },
             { ...visit, onSuccess: onClose, onFinish: () => setSaving(false) },
         );
     };
@@ -174,17 +212,21 @@ function ChoosePlayersDialog({ sessionId, court, board, onClose }: Props & { onC
                     <DialogDescription>
                         {playing
                             ? 'The current game is called off and starts over with the new group. Anyone you take off gets their place in line back.'
-                            : `Pick ${board.playersPerCourt} players. Teams are balanced for you.`}
+                            : `Pick ${board.playersPerCourt} players. Teams are balanced for you unless you choose them.`}{' '}
+                        {doubles
+                            ? 'Tap 1 or 2 to keep a player on that team. Shuffle mixes everyone else and fills empty places from the line.'
+                            : 'Shuffle fills empty places from the line.'}
                     </DialogDescription>
                 </DialogHeader>
 
                 <ul className="max-h-80 divide-y overflow-y-auto rounded-lg border">
-                    {[...court.players, ...board.waiting].map((player) => {
-                        const picked = chosen.includes(player.id);
+                    {players.map((player) => {
+                        const pick = picks.find((other) => other.id === player.id);
+                        const picked = pick !== undefined;
 
                         return (
-                            <li key={player.id}>
-                                <Label className="flex cursor-pointer items-center gap-3 px-3 py-2.5 font-normal">
+                            <li key={player.id} className="flex items-center">
+                                <Label className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 px-3 py-2.5 font-normal">
                                     <Checkbox
                                         checked={picked}
                                         disabled={!picked && full}
@@ -196,6 +238,38 @@ function ChoosePlayersDialog({ sessionId, court, board, onClose }: Props & { onC
                                     </span>
                                     <SkillLevelBadge level={player.skillLevel} />
                                 </Label>
+                                {doubles && pick && (
+                                    <div
+                                        role="group"
+                                        aria-label={`Team for ${player.name}`}
+                                        className="flex shrink-0 gap-1 pr-3"
+                                    >
+                                        {([1, 2] as const).map((team) => {
+                                            const here = pick.team === team;
+                                            const pinned = here && pick.pinned;
+
+                                            return (
+                                                <Button
+                                                    key={team}
+                                                    type="button"
+                                                    size="sm"
+                                                    variant={pinned ? 'default' : 'outline'}
+                                                    className={cn(
+                                                        'size-8 p-0',
+                                                        here && !pinned && 'border-primary text-primary',
+                                                    )}
+                                                    aria-label={`Team ${team}`}
+                                                    aria-pressed={pinned}
+                                                    title={pinned ? `Kept on team ${team}` : `Keep on team ${team}`}
+                                                    disabled={!pinned && isTeamPinned(picks, team, perTeam)}
+                                                    onClick={() => change(pinToTeam(picks, player.id, team, perTeam))}
+                                                >
+                                                    {team}
+                                                </Button>
+                                            );
+                                        })}
+                                    </div>
+                                )}
                             </li>
                         );
                     })}
@@ -208,12 +282,22 @@ function ChoosePlayersDialog({ sessionId, court, board, onClose }: Props & { onC
                     </Label>
                 )}
 
+                {noGame && (
+                    <p role="alert" className="text-sm text-destructive">
+                        No allowed game can be made with these picks and the players in line.
+                    </p>
+                )}
+
                 <DialogFooter>
+                    <Button type="button" variant="outline" className="sm:mr-auto" onClick={shuffle} disabled={saving}>
+                        <Shuffle className="size-4" />
+                        Shuffle
+                    </Button>
                     <Button type="button" variant="outline" onClick={onClose} disabled={saving}>
                         Cancel
                     </Button>
                     <Button type="button" onClick={save} disabled={saving || !full}>
-                        Put on court ({chosen.length}/{board.playersPerCourt})
+                        Put on court ({picks.length}/{board.playersPerCourt})
                     </Button>
                 </DialogFooter>
             </DialogContent>

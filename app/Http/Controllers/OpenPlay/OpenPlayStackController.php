@@ -98,7 +98,7 @@ class OpenPlayStackController extends Controller
     public function assign(AssignPaddleCourtRequest $request, OpenPlaySession $open_play, Resource $resource): RedirectResponse
     {
         return $this->attempt(
-            fn () => $this->stackService->assign($open_play, $resource, $request->entryIds(), $request->boolean('override')),
+            fn () => $this->stackService->assign($open_play, $resource, $request->entryIds(), $request->boolean('override'), $request->teams()),
             __('Players assigned to :court.', ['court' => $resource->name]),
         );
     }

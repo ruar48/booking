@@ -83,14 +83,15 @@ class PaddleMatchmaker
     }
 
     /**
-     * Why staff may not put these players on a court together, or null when
-     * they may. An override lifts the mixing rules, but never the last one:
+     * Why staff may not put these teams on a court together, or null when they
+     * may. An override lifts the mixing rules, but never the last one:
      * Advanced players and Beginners don't share a game.
      *
-     * @param  list<OpenPlayStackEntry>  $entries
+     * @param  array{list<OpenPlayStackEntry>, list<OpenPlayStackEntry>}  $teams
      */
-    public function refusal(array $entries, OpenPlayMatchingSettings $settings, bool $override): ?string
+    public function refusal(array $teams, OpenPlayMatchingSettings $settings, bool $override): ?string
     {
+        $entries = array_merge(...$teams);
         $ranks = array_map(fn (OpenPlayStackEntry $entry): int => $this->level($entry)->rank(), $entries);
         $top = max($ranks);
         $bottom = min($ranks);
@@ -115,7 +116,7 @@ class PaddleMatchmaker
             return __('That would move :low players up into a :high game.', ['high' => $high->label(), 'low' => $low->label()]);
         }
 
-        if ($this->levelGap($this->split($entries)) > $settings->maxTeamGap) {
+        if ($this->levelGap($teams) > $settings->maxTeamGap) {
             return __('Those teams are too uneven.');
         }
 
@@ -124,26 +125,38 @@ class PaddleMatchmaker
 
     /**
      * The fairest two teams from a group: closest by skill level, then by
-     * skill rating.
+     * skill rating. Players whose team was chosen for them stay on it; null
+     * when a team was chosen for too many of them.
      *
      * @param  list<OpenPlayStackEntry>  $entries
-     * @return array{list<OpenPlayStackEntry>, list<OpenPlayStackEntry>}
+     * @param  array<int, int>  $chosen  Team 1 or 2, by entry id.
+     * @return array{list<OpenPlayStackEntry>, list<OpenPlayStackEntry>}|null
      */
-    public function split(array $entries): array
+    public function split(array $entries, array $chosen = []): ?array
     {
-        if (count($entries) !== 4) {
+        if (count($entries) === 4) {
+            [$a, $b, $c, $d] = $entries;
+            $splits = [[[$a, $b], [$c, $d]], [[$a, $c], [$b, $d]], [[$a, $d], [$b, $c]]];
+        } else {
             $half = intdiv(count($entries), 2);
-
-            return [array_slice($entries, 0, $half), array_slice($entries, $half)];
+            $splits = [[array_slice($entries, 0, $half), array_slice($entries, $half)]];
         }
 
-        [$a, $b, $c, $d] = $entries;
-        $splits = [[[$a, $b], [$c, $d]], [[$a, $c], [$b, $d]], [[$a, $d], [$b, $c]]];
+        if ($chosen !== []) {
+            $splits = array_filter(
+                [...$splits, ...array_map(array_reverse(...), $splits)],
+                fn (array $teams): bool => collect($teams)->every(
+                    fn (array $team, int $index): bool => collect($team)->every(
+                        fn (OpenPlayStackEntry $entry): bool => ($chosen[$entry->id] ?? $index + 1) === $index + 1,
+                    ),
+                ),
+            );
+        }
 
         usort($splits, fn (array $one, array $two): int => [$this->levelGap($one), $this->ratingGap($one)]
             <=> [$this->levelGap($two), $this->ratingGap($two)]);
 
-        return $splits[0];
+        return $splits[0] ?? null;
     }
 
     /**

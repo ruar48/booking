@@ -288,14 +288,15 @@ class OpenPlayStackService
      * back, so one of them can be swapped for someone else.
      *
      * @param  list<int>  $entryIds
+     * @param  array<int, int>  $chosenTeams  Team 1 or 2 by entry id; the rest are balanced.
      *
      * @throws OpenPlayStackException
      */
-    public function assign(OpenPlaySession $session, Resource $court, array $entryIds, bool $override): void
+    public function assign(OpenPlaySession $session, Resource $court, array $entryIds, bool $override, array $chosenTeams = []): void
     {
         $this->assertPaddleStacking($session);
 
-        $this->locked($session, function () use ($session, $court, $entryIds, $override): void {
+        $this->locked($session, function () use ($session, $court, $entryIds, $override, $chosenTeams): void {
             $settings = OpenPlayMatchingSettings::current();
             $override = $override && $settings->allowOverride;
 
@@ -334,7 +335,11 @@ class OpenPlayStackService
                 throw new OpenPlayStackException(__('Pick :count players for a game.', ['count' => $size]));
             }
 
-            if (($refusal = $this->matchmaker->refusal($chosen->all(), $settings, $override)) !== null) {
+            $perTeam = intdiv($size, 2);
+            $teams = $this->matchmaker->split($chosen->all(), $chosenTeams)
+                ?? throw new OpenPlayStackException(trans_choice('A team has only :count player.|A team has only :count players.', $perTeam, ['count' => $perTeam]));
+
+            if (($refusal = $this->matchmaker->refusal($teams, $settings, $override)) !== null) {
                 throw new OpenPlayStackException($refusal);
             }
 
@@ -347,7 +352,7 @@ class OpenPlayStackService
                 ]));
             }
 
-            $this->putOnCourt($session, $court, $this->matchmaker->split($chosen->all()), $this->rested($session, $line, $settings));
+            $this->putOnCourt($session, $court, $teams, $this->rested($session, $line, $settings));
             $this->fillCourts($session);
         });
     }
