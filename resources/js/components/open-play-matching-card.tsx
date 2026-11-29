@@ -24,7 +24,7 @@ const switches: { key: Exclude<keyof MatchingSettings, 'max_team_gap'>; label: s
     {
         key: 'prioritize_same_level',
         label: 'Same level first',
-        hint: "The next player in line joins a mixed game only when their own level can't fill the court.",
+        hint: "Mix only when the next player's own level can't fill the court. Off: the next players in line who may play together.",
     },
     {
         key: 'fewest_games_first',

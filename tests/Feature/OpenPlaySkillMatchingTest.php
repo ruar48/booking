@@ -190,8 +190,20 @@ it('calls the player first in line with the next three rather than a player who 
         ->and(skillWaiting($session))->toHaveCount(4)->not->toContain($marco);
 });
 
-it('keeps the first in line with their own level when it can fill the court', function () {
+it('takes the next players in line who may play together', function () {
     OpenPlayMatchingSettings::save(['auto_assign' => false]);
+    $session = skillSession();
+    $players = skillStack($session, 'AIBAIBBAIIA');
+
+    app(OpenPlayStackService::class)->callNext($session, $session->resources()->sole());
+
+    // 1, 2, 4 and 5: the Beginner in between can't join them.
+    $onCourt = $session->stackEntries()->where('status', OpenPlayStackStatus::Playing)->orderBy('position')->pluck('player_id')->all();
+    expect($onCourt)->toBe([$players[0], $players[1], $players[3], $players[4]]);
+});
+
+it('keeps the first in line with their own level when same level comes first', function () {
+    OpenPlayMatchingSettings::save(['auto_assign' => false, 'prioritize_same_level' => true]);
     $session = skillSession();
     skillStack($session, 'AIIIAAA');
 

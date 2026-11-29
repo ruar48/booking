@@ -19,8 +19,11 @@ final readonly class OpenPlayMatchingSettings
         public bool $mixAdvancedIntermediate = true,
         /** Intermediate players may join Beginner games. */
         public bool $mixIntermediateBeginner = false,
-        /** Mix levels only when the next player's own level can't fill the court. */
-        public bool $prioritizeSameLevel = true,
+        /**
+         * Mix levels only when the next player's own level can't fill the
+         * court. Off: the next players in line who may play together.
+         */
+        public bool $prioritizeSameLevel = false,
         /** How many skill levels one team may outweigh the other by, in total. */
         public int $maxTeamGap = 1,
         /** Call the next group as soon as a court is free. */

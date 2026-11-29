@@ -495,7 +495,7 @@ export function PaddleStackingExplainer({ playersPerCourt }: { playersPerCourt: 
                 <ol className="list-decimal space-y-1.5 pl-5 text-sm text-muted-foreground">
                     <li>When you arrive, stack your paddle at the counter.</li>
                     <li>
-                        When a court frees up, the first {playersPerCourt} in the stack of the same skill level take it.
+                        When a court frees up, the first {playersPerCourt} in the stack who can play together take it.
                     </li>
                     <li>If a level is short of players, the level above may fill in.</li>
                     <li>Players with fewer games go first. After your game, you sit out at least one.</li>

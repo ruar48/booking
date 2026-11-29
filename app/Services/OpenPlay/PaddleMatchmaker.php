@@ -17,9 +17,10 @@ use Illuminate\Support\Collection;
  * of it. Within a level the order of the line is never changed: it arrives
  * already sorted, and only with players who may be called.
  *
- * The game is built around whoever is first in line: with their own level if
- * it can fill the court, or mixed if it can't. Only when no fair game includes
- * them does the next person in line get to lead one.
+ * The game is built around whoever is first in line, with the next players
+ * who may join them — or, when same level comes first, with their own level if
+ * it can fill the court. Only when no fair game includes them does the next
+ * person in line get to lead one.
  *
  * Every entry passed in must have its player loaded.
  */
@@ -148,8 +149,8 @@ class PaddleMatchmaker
     /**
      * Every fair game the line can make up, always from the front of each
      * level's own line. "order" sorts a player's best one first: same level before
-     * mixed (when that is the rule), then the most even teams, then the
-     * fewest games played (when that is the rule), then place in line.
+     * mixed and then the most even teams (when same level comes first), then
+     * the fewest games played (when that is the rule), then place in line.
      *
      * @param  Collection<int, OpenPlayStackEntry>  $waiting
      * @return list<array{entries: list<OpenPlayStackEntry>, teams: array{list<OpenPlayStackEntry>, list<OpenPlayStackEntry>}, order: list<int>}>
@@ -212,7 +213,7 @@ class PaddleMatchmaker
             'teams' => $teams,
             'order' => [
                 $settings->prioritizeSameLevel && $mixed ? 1 : 0,
-                $this->levelGap($teams),
+                $settings->prioritizeSameLevel ? $this->levelGap($teams) : 0,
                 $settings->fewestGamesFirst ? $group->sum(fn (OpenPlayStackEntry $entry): int => $entry->queueCount($settings->averageLatecomers)) : 0,
                 ...array_map(fn (OpenPlayStackEntry $entry): int => $places[$entry->id], $entries),
             ],
