@@ -2,9 +2,9 @@ import type { DisplayPlayer, OpenPlayDisplay, PaddleGame } from '@/types/booking
 
 /**
  * What to say out loud after the live display changed from one state to the
- * next: one announcement per court whose game ended or began (the result, then
- * who plays there now), and, when staff show a running score, who should get
- * ready. Empty when nothing worth saying happened.
+ * next, one announcement per court: the running score staff have just shown, or
+ * how its game ended and who plays there now. After a game ends, who is next
+ * gets ready. Empty when nothing worth saying happened.
  *
  * Built from the display's own data, so every device says the same thing and
  * nothing is said that isn't already on the screen.
@@ -16,7 +16,7 @@ export function announcementsFor(before: OpenPlayDisplay, after: OpenPlayDisplay
 
     const say = speakableNames(after);
     const announcements: string[] = [];
-    let scoreShown = false;
+    let gameDone = false;
 
     for (const court of after.courts) {
         const previous = before.courts.find((other) => other.id === court.id);
@@ -31,13 +31,14 @@ export function announcementsFor(before: OpenPlayDisplay, after: OpenPlayDisplay
         const started = court.game !== null && court.game.number !== previous.game?.number;
 
         if (court.game?.score && !started && court.game.score.join() !== previous.game?.score?.join()) {
-            scoreShown = true;
+            announcements.push(`${court.name}, score ${court.game.score.join(', ')}.`);
         }
 
         const parts: string[] = [];
 
         // A game that was called off isn't among the finished ones.
         if (ended) {
+            gameDone = true;
             parts.push(resultSentence(court.name, ended, say));
         }
 
@@ -56,8 +57,8 @@ export function announcementsFor(before: OpenPlayDisplay, after: OpenPlayDisplay
 
     const next = after.queue.filter((player) => player.nextUp);
 
-    if (scoreShown && next.length > 0) {
-        announcements.push(`Next in line, please get ready: ${list(next.map(say))}.`);
+    if (gameDone && next.length > 0) {
+        announcements.push(`${announcements.pop()} Next in line, please get ready: ${list(next.map(say))}.`);
     }
 
     return announcements;

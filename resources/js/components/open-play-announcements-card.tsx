@@ -19,8 +19,8 @@ export function OpenPlayAnnouncementsCard({ sessionId, enabled }: { sessionId: n
                     Voice announcements
                 </CardTitle>
                 <CardDescription>
-                    Spoken on every device showing the live display. Show score tells the next players to get ready;
-                    Game done gives the result and calls players to the court.
+                    Spoken on every device showing the live display. Show score says the score; Game
+                    done gives the result, calls players to the court and tells the next ones to get ready.
                 </CardDescription>
             </CardHeader>
             <CardContent>
