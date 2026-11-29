@@ -25,7 +25,8 @@ Route::get('/privacy', [LegalController::class, 'privacy'])->name('legal.privacy
 
 // The live queue board: public and read-only, for the venue TV and players' phones.
 Route::get('open-play/display', [OpenPlayDisplayController::class, 'show'])->name('open-play.display');
-Route::get('open-play/display/history', [OpenPlayDisplayController::class, 'history'])->name('open-play.display.history');
+// Past matches are part of the display; kept for links already shared.
+Route::redirect('open-play/display/history', '/open-play/display');
 
 Route::post('webhooks/paymongo', [PaymongoWebhookController::class, 'handle'])->name('webhooks.paymongo');
 

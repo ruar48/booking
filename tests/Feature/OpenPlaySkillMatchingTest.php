@@ -449,21 +449,23 @@ it('refreshes the display as soon as something changes', function () {
         ->assertInertia(fn (Assert $page) => $page->has('display.queue', 1));
 });
 
-it('lists finished games in the public history, by level', function () {
+it('lists past matches on the display, by level', function () {
     $session = skillSession();
     skillStack($session, 'BBBB');
     app(OpenPlayStackService::class)->finishGame($session, $session->resources()->sole(), 11, 7);
 
-    $this->get(route('open-play.display.history'))
+    $this->get(route('open-play.display'))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
-            ->component('open-play/display-history')
-            ->has('games.data', 1)
-            ->where('games.data.0.score', [11, 7])
-            ->where('games.data.0.winner', 1));
+            ->component('open-play/display')
+            ->has('history.data', 1)
+            ->where('history.data.0.score', [11, 7])
+            ->where('history.data.0.winner', 1));
 
-    $this->get(route('open-play.display.history', ['level' => 'advanced']))
-        ->assertInertia(fn (Assert $page) => $page->has('games.data', 0));
+    $this->get(route('open-play.display', ['level' => 'advanced']))
+        ->assertInertia(fn (Assert $page) => $page->has('history.data', 0));
+
+    $this->get('/open-play/display/history')->assertRedirect('/open-play/display');
 });
 
 it('does not rate limit a venue full of phones on the display', function () {

@@ -284,8 +284,47 @@ function GameLogItem({ game }: { game: PaddleGame & { session?: string | null } 
     );
 }
 
-export function LeaderboardPanel({ leaderboards, level }: { leaderboards: Leaderboards; level: SkillLevel | null }) {
-    const [period, setPeriod] = useState<keyof Leaderboards>('session');
+/** A two-way switch in a panel's corner. */
+export function Toggle<T extends string>({
+    options,
+    value,
+    onChange,
+}: {
+    options: { value: T; label: string }[];
+    value: T;
+    onChange: (value: T) => void;
+}) {
+    return (
+        <div className="flex rounded-full bg-white/10 p-0.5 text-xs font-semibold 2xl:text-base">
+            {options.map((option) => (
+                <button
+                    key={option.value}
+                    type="button"
+                    aria-pressed={value === option.value}
+                    onClick={() => onChange(option.value)}
+                    className={cn(
+                        'rounded-full px-3 py-1',
+                        value === option.value ? 'bg-brand-lime text-brand-navy' : 'text-slate-300',
+                    )}
+                >
+                    {option.label}
+                </button>
+            ))}
+        </div>
+    );
+}
+
+export function LeaderboardPanel({
+    leaderboards,
+    level,
+    hasSession,
+}: {
+    leaderboards: Leaderboards;
+    level: SkillLevel | null;
+    hasSession: boolean;
+}) {
+    const [chosen, setPeriod] = useState<keyof Leaderboards>('session');
+    const period = hasSession ? chosen : 'allTime';
     const shown = level === null ? [...skillLevels].reverse() : [level];
 
     return (
@@ -293,22 +332,16 @@ export function LeaderboardPanel({ leaderboards, level }: { leaderboards: Leader
             title="Leaderboard"
             icon={<Crown className="size-5 text-amber-300 2xl:size-7" />}
             aside={
-                <div className="flex rounded-full bg-white/10 p-0.5 text-xs font-semibold 2xl:text-base">
-                    {(['session', 'allTime'] as const).map((option) => (
-                        <button
-                            key={option}
-                            type="button"
-                            aria-pressed={period === option}
-                            onClick={() => setPeriod(option)}
-                            className={cn(
-                                'rounded-full px-3 py-1',
-                                period === option ? 'bg-brand-lime text-brand-navy' : 'text-slate-300',
-                            )}
-                        >
-                            {option === 'session' ? 'This session' : 'All time'}
-                        </button>
-                    ))}
-                </div>
+                hasSession && (
+                    <Toggle
+                        value={period}
+                        onChange={setPeriod}
+                        options={[
+                            { value: 'session', label: 'This session' },
+                            { value: 'allTime', label: 'All time' },
+                        ]}
+                    />
+                )
             }
         >
             <div className="space-y-5">
@@ -336,9 +369,9 @@ function LeaderboardTable({ rows }: { rows: LeaderboardRow[] }) {
                         <th className="py-1 pr-2 text-left font-medium">#</th>
                         <th className="py-1 text-left font-medium">Player</th>
                         <th className="px-2 py-1 text-right font-medium">Pts</th>
-                        <th className="px-2 py-1 text-right font-medium">GP</th>
-                        <th className="px-2 py-1 text-right font-medium">W</th>
-                        <th className="px-2 py-1 text-right font-medium">L</th>
+                        <th className="px-2 py-1 text-right font-medium">Games</th>
+                        <th className="px-2 py-1 text-right font-medium">Win</th>
+                        <th className="px-2 py-1 text-right font-medium">Lose</th>
                         <th className="py-1 pl-2 text-right font-medium">Win %</th>
                     </tr>
                 </thead>
@@ -356,8 +389,8 @@ function LeaderboardTable({ rows }: { rows: LeaderboardRow[] }) {
                             </td>
                             <td className="px-2 text-right font-semibold">{row.points}</td>
                             <td className="px-2 text-right">{row.games}</td>
-                            <td className="px-2 text-right text-emerald-300">{row.wins}</td>
-                            <td className="px-2 text-right text-slate-400">{row.losses}</td>
+                            <td className="px-2 text-right font-semibold text-emerald-300">{row.wins}</td>
+                            <td className="px-2 text-right font-semibold text-red-300">{row.losses}</td>
                             <td className="pl-2 text-right">{row.winRate}%</td>
                         </tr>
                     ))}

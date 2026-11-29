@@ -1,6 +1,7 @@
 import { Head, Link, router, usePoll } from '@inertiajs/react';
 import { Layers, QrCode as QrCodeIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import type { ReactNode } from 'react';
 
 import {
     CourtPanel,
@@ -11,6 +12,7 @@ import {
     LevelFilter,
     Pill,
     QueueList,
+    Toggle,
 } from '@/components/open-play-display';
 import { QrCode } from '@/components/qr-code';
 import { useNow } from '@/hooks/use-now';
@@ -21,12 +23,13 @@ import { skillLevelLabels } from '@/lib/skill-level';
 import type { SkillLevel } from '@/lib/skill-level';
 import { cn } from '@/lib/utils';
 import { display as displayRoute } from '@/routes/open-play';
-import { history } from '@/routes/open-play/display';
-import type { OpenPlayDisplay } from '@/types/booking';
+import type { OpenPlayDisplay, PaddleGame, Paginated } from '@/types/booking';
 
 type Props = {
     level: SkillLevel | null;
     display: OpenPlayDisplay;
+    /** Every finished game, from every session, on the chosen level. */
+    history: Paginated<PaddleGame & { session: string | null }>;
 };
 
 /** Pusher makes changes instant; this covers it being off or disconnected. */
@@ -34,7 +37,7 @@ const POLL_MS = 15000;
 
 const refresh = () => router.reload({ only: ['display'] });
 
-export default function OpenPlayDisplayPage({ level: initialLevel, display }: Props) {
+export default function OpenPlayDisplayPage({ level: initialLevel, display, history }: Props) {
     const [level, setLevel] = useState<SkillLevel | null>(initialLevel);
     const [online, setOnline] = useState(true);
     const [showQr, setShowQr] = useState(false);
@@ -65,14 +68,20 @@ export default function OpenPlayDisplayPage({ level: initialLevel, display }: Pr
     // Kept in the address, so a bookmark opens on the same level.
     const chooseLevel = (next: SkillLevel | null) => {
         setLevel(next);
-        router.replace({
-            url: displayRoute({ query: next ? { level: next } : {} }).url,
-            preserveState: true,
-            preserveScroll: true,
-        });
+        router.get(
+            displayRoute({ query: next ? { level: next } : {} }).url,
+            {},
+            { only: ['history'], preserveState: true, preserveScroll: true, replace: true },
+        );
     };
 
     const { session, courts, queue, games, leaderboards, playersPerCourt } = display;
+    const results = (
+        <>
+            <MatchLogPanel games={games} history={history} level={level} hasSession={session !== null} />
+            <LeaderboardPanel leaderboards={leaderboards} level={level} hasSession={session !== null} />
+        </>
+    );
     const hasNextUp = queue.some((player) => player.nextUp);
 
     return (
@@ -114,9 +123,12 @@ export default function OpenPlayDisplayPage({ level: initialLevel, display }: Pr
                 <LevelFilter level={level} onChange={chooseLevel} />
 
                 {session === null ? (
-                    <p className="rounded-2xl bg-white/5 p-10 text-center text-slate-300 2xl:text-2xl">
-                        No open play session has been scheduled yet.
-                    </p>
+                    <>
+                        <p className="rounded-2xl bg-white/5 p-10 text-center text-slate-300 2xl:text-2xl">
+                            No open play session has been scheduled yet.
+                        </p>
+                        <div className="grid content-start gap-4 lg:grid-cols-2 2xl:gap-6">{results}</div>
+                    </>
                 ) : (
                     <>
                         {session.status !== 'live' && (
@@ -159,29 +171,92 @@ export default function OpenPlayDisplayPage({ level: initialLevel, display }: Pr
                             </div>
 
                             <div className="grid content-start gap-4 lg:col-span-8 lg:col-start-5 xl:grid-cols-2 2xl:gap-6">
-                                <DisplayPanel
-                                    title="Match log"
-                                    icon={<GameLogIcon />}
-                                    aside={
-                                        <Link
-                                            href={history({ query: level ? { level } : {} }).url}
-                                            className="text-xs font-semibold text-brand-lime hover:underline 2xl:text-base"
-                                        >
-                                            All past matches
-                                        </Link>
-                                    }
-                                >
-                                    <div className="max-h-[32rem] overflow-y-auto">
-                                        <GameLog games={games} level={level} />
-                                    </div>
-                                </DisplayPanel>
-                                <LeaderboardPanel leaderboards={leaderboards} level={level} />
+                                {results}
                             </div>
                         </div>
                     </>
                 )}
             </div>
         </div>
+    );
+}
+
+/** This session's games, or every past one a page at a time. */
+function MatchLogPanel({
+    games,
+    history,
+    level,
+    hasSession,
+}: {
+    games: PaddleGame[];
+    history: Props['history'];
+    level: SkillLevel | null;
+    hasSession: boolean;
+}) {
+    const [chosen, setView] = useState<'session' | 'past'>('session');
+    const view = hasSession ? chosen : 'past';
+    const latestGame = games[0]?.id;
+
+    // The live refresh leaves past matches alone; fetch them again when they
+    // come into view and whenever another game finishes.
+    useEffect(() => {
+        if (view === 'past') {
+            router.reload({ only: ['history'] });
+        }
+    }, [view, latestGame]);
+
+    return (
+        <DisplayPanel
+            title="Match log"
+            icon={<GameLogIcon />}
+            aside={
+                hasSession && (
+                    <Toggle
+                        value={view}
+                        onChange={setView}
+                        options={[
+                            { value: 'session', label: 'This session' },
+                            { value: 'past', label: 'Past matches' },
+                        ]}
+                    />
+                )
+            }
+        >
+            <div className="max-h-[32rem] overflow-y-auto">
+                {/* Past matches come from the server already on the chosen level. */}
+                {view === 'session' ? (
+                    <GameLog games={games} level={level} />
+                ) : (
+                    <GameLog games={history.data} level={null} />
+                )}
+            </div>
+            {view === 'past' && history.last_page > 1 && (
+                <div className="mt-3 flex items-center justify-between text-sm 2xl:text-lg">
+                    <PageLink href={history.prev_page_url}>Newer</PageLink>
+                    <span className="text-slate-400">
+                        Page {history.current_page} of {history.last_page}
+                    </span>
+                    <PageLink href={history.next_page_url}>Older</PageLink>
+                </div>
+            )}
+        </DisplayPanel>
+    );
+}
+
+function PageLink({ href, children }: { href: string | null; children: ReactNode }) {
+    return href ? (
+        <Link
+            href={href}
+            only={['history']}
+            preserveState
+            preserveScroll
+            replace
+            className="rounded-full bg-white/10 px-4 py-1.5 font-semibold hover:bg-white/20"
+        >
+            {children}
+        </Link>
+    ) : (
+        <span className="px-4 py-1.5 text-slate-600">{children}</span>
     );
 }
 
