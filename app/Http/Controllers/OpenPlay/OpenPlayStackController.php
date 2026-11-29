@@ -6,6 +6,7 @@ use App\Exceptions\OpenPlayStackException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\OpenPlay\AssignPaddleCourtRequest;
 use App\Http\Requests\OpenPlay\FinishPaddleGameRequest;
+use App\Http\Requests\OpenPlay\LockPartnersRequest;
 use App\Http\Requests\OpenPlay\PaddleLiveScoreRequest;
 use App\Http\Requests\OpenPlay\PaddleResultRequest;
 use App\Http\Requests\OpenPlay\StackOpenPlayPlayerRequest;
@@ -66,6 +67,24 @@ class OpenPlayStackController extends Controller
         return $this->attempt(
             fn () => $this->stackService->sitOut($open_play, $stackEntry),
             __('Player is sitting out.'),
+        );
+    }
+
+    public function lockPartners(LockPartnersRequest $request, OpenPlaySession $open_play, OpenPlayStackEntry $stackEntry): RedirectResponse
+    {
+        return $this->attempt(
+            fn () => $this->stackService->lockPartners($open_play, $stackEntry, $request->integer('partner_entry_id')),
+            __('Partners locked in.'),
+        );
+    }
+
+    public function unlockPartners(OpenPlaySession $open_play, OpenPlayStackEntry $stackEntry): RedirectResponse
+    {
+        $this->authorize('update', $open_play);
+
+        return $this->attempt(
+            fn () => $this->stackService->unlockPartners($open_play, $stackEntry),
+            __('Partners unlocked.'),
         );
     }
 

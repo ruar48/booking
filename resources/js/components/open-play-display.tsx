@@ -1,4 +1,4 @@
-import { Clock, Crown, Swords, Trophy } from 'lucide-react';
+import { Clock, Crown, Lock, Swords, Trophy } from 'lucide-react';
 import { useState } from 'react';
 
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -172,7 +172,12 @@ function CourtPlayer({ player }: { player: DisplayPlayer }) {
         <li className="flex min-w-0 items-center gap-2 2xl:gap-3">
             <PlayerPhoto name={player.name} avatar={player.avatar} />
             <div className="min-w-0">
-                <p className="truncate font-semibold 2xl:text-2xl">{player.name}</p>
+                <p className="flex items-center gap-1.5 font-semibold 2xl:text-2xl">
+                    <span className="truncate">{player.name}</span>
+                    {player.partnerId != null && (
+                        <Lock className="size-4 shrink-0 text-slate-500 2xl:size-5" aria-label="Locked in with a partner" />
+                    )}
+                </p>
                 <LevelText level={player.level} />
             </div>
         </li>
@@ -191,6 +196,7 @@ export function QueueList({ queue, level }: { queue: DisplayQueuePlayer[]; level
         <ol className="space-y-1.5">
             {shown.map((player, index) => {
                 const waited = secondsSince(player.waitingSince, now);
+                const partner = queue.find((other) => other.id === player.partnerId);
 
                 return (
                     <li
@@ -210,6 +216,12 @@ export function QueueList({ queue, level }: { queue: DisplayQueuePlayer[]; level
                                 {skillLevelLabels[player.level]} · {player.gamesPlayed}{' '}
                                 {player.gamesPlayed === 1 ? 'game' : 'games'}
                             </p>
+                            {partner && (
+                                <p className="flex items-center gap-1 text-xs font-semibold text-slate-600 2xl:text-base">
+                                    <Lock className="size-3 shrink-0 2xl:size-4" />
+                                    <span className="truncate">Locked in with {partner.name}</span>
+                                </p>
+                            )}
                             {player.gamesCredit > 0 && (
                                 <p className="text-xs text-yellow-700 2xl:text-base">
                                     Counted as {player.gamesPlayed + player.gamesCredit}{' '}

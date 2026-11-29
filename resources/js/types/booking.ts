@@ -61,6 +61,8 @@ export type StackPlayer = {
     skillLevel: SkillLevel;
     /** 1 or 2 while playing a recorded game. */
     team: number | null;
+    /** Stack entry id of the partner they are locked in with. */
+    partnerId: number | null;
     /** When they joined the line; null unless waiting. */
     waitingSince: string | null;
     gamesPlayed: number;
@@ -146,6 +148,8 @@ export type DisplayPlayer = {
     avatar: string | null;
     level: SkillLevel;
     team: number | null;
+    /** Entry id of the partner they are locked in with. */
+    partnerId: number | null;
     waitingSince: string | null;
     gamesPlayed: number;
 };

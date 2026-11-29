@@ -60,6 +60,22 @@ function allowed(team1: StackPlayer[], team2: StackPlayer[], matching: MatchingS
     );
 }
 
+/** Whether every locked-in pair among these picks shares a team. */
+function keepsPartners(picks: CourtPick[], byId: Map<number, StackPlayer>): boolean {
+    return picks.every((pick) => {
+        const partner = picks.find((other) => other.id === byId.get(pick.id)?.partnerId);
+
+        return !partner || partner.team === pick.team;
+    });
+}
+
+/** A player and, when they are locked in with one, their partner. */
+export function withPartner(id: number, players: StackPlayer[]): number[] {
+    const partnerId = players.find((player) => player.id === id)?.partnerId;
+
+    return players.some((player) => player.id === partnerId) ? [id, partnerId as number] : [id];
+}
+
 /** Who partners whom, whichever team number they have. */
 function pairing(picks: CourtPick[]): string {
     const side = (team: Team) =>
@@ -73,14 +89,15 @@ function pairing(picks: CourtPick[]): string {
 }
 
 /**
- * Random teams around the players staff pinned. Players picked by hand stay in
- * the game; empty places are drawn from the line. Null when no allowed game
+ * Random teams around the players staff pinned, with locked-in partners kept
+ * together. Players picked by hand stay in the game; empty places are drawn from the line. Null when no allowed game
  * can be made.
  */
 export function shuffleTeams({ picks, players, size, matching, override }: ShuffleOptions): CourtPick[] | null {
     const byId = new Map(players.map((player) => [player.id, player]));
     const kept = picks.filter((pick) => (pick.pinned || !pick.drawn) && byId.has(pick.id));
     const keptIds = new Set(kept.map((pick) => pick.id));
+    const partnered = size === 4;
     const previous = pairing(picks);
     const perTeam = size / 2;
 
@@ -89,6 +106,7 @@ export function shuffleTeams({ picks, players, size, matching, override }: Shuff
             (player) => !keptIds.has(player.id) && (override || matching.allow_back_to_back || !player.resting),
         ),
     );
+    const poolIds = new Set(pool.map((player) => player.id));
 
     // Only used when every other game is ruled out.
     let unchanged: CourtPick[] | null = null;
@@ -111,7 +129,7 @@ export function shuffleTeams({ picks, players, size, matching, override }: Shuff
             const side = (team: Team) =>
                 dealt.filter((pick) => pick.team === team).map((pick) => byId.get(pick.id) as StackPlayer);
 
-            if (!allowed(side(1), side(2), matching, override)) {
+            if ((partnered && !keepsPartners(dealt, byId)) || !allowed(side(1), side(2), matching, override)) {
                 continue;
             }
 
@@ -135,11 +153,27 @@ export function shuffleTeams({ picks, players, size, matching, override }: Shuff
         for (let index = from; index < pool.length; index++) {
             const candidate = pool[index];
 
-            if (ranks.some((value) => Math.abs(value - rank(candidate)) > 1)) {
+            if (group.some((pick) => pick.id === candidate.id)) {
                 continue;
             }
 
-            const game = draw([...group, { id: candidate.id, team: null, pinned: false, drawn: true }], index + 1);
+            // Locked-in partners come together or not at all.
+            const partner = partnered && candidate.partnerId !== null ? byId.get(candidate.partnerId) : undefined;
+            const joining = partner ? [candidate, partner] : [candidate];
+
+            if (
+                group.length + joining.length > size ||
+                (partner && !poolIds.has(partner.id)) ||
+                (partner && group.some((pick) => pick.id === partner.id)) ||
+                joining.some((player) => ranks.some((value) => Math.abs(value - rank(player)) > 1))
+            ) {
+                continue;
+            }
+
+            const game = draw(
+                [...group, ...joining.map(({ id }): CourtPick => ({ id, team: null, pinned: false, drawn: true }))],
+                index + 1,
+            );
 
             if (game) {
                 return game;
@@ -152,32 +186,87 @@ export function shuffleTeams({ picks, players, size, matching, override }: Shuff
     return draw(kept, 0) ?? unchanged;
 }
 
-/** Pin a player to a team, or unpin them when they are pinned to it already. */
-export function pinToTeam(picks: CourtPick[], id: number, team: Team, perTeam: number): CourtPick[] {
-    const target = picks.find((pick) => pick.id === id);
+/**
+ * Teams that respect the pins and the locked-in partners, changing as little
+ * as possible. Null when there are none.
+ */
+function settle(picks: CourtPick[], byId: Map<number, StackPlayer>, perTeam: number, complete = false): CourtPick[] | null {
+    let best: CourtPick[] | null = null;
+    let bestCost = Infinity;
 
-    if (!target) {
-        return picks;
-    }
-
-    if (target.pinned && target.team === team) {
-        return picks.map((pick) => (pick.id === id ? { ...pick, pinned: false } : pick));
-    }
-
-    const others = picks.filter((pick) => pick.id !== id && pick.team === team);
-    const displaced = others.length >= perTeam ? others.find((pick) => !pick.pinned) : undefined;
-
-    return picks.map((pick) => {
-        if (pick.id === id) {
-            return { ...pick, team, pinned: true };
+    const place = (index: number, placed: CourtPick[], cost: number) => {
+        if (cost >= bestCost) {
+            return;
         }
 
-        // Whoever makes way takes the place left behind.
-        return pick === displaced ? { ...pick, team: target.team } : pick;
-    });
+        if (index === picks.length) {
+            if (keepsPartners(placed, byId)) {
+                best = placed;
+                bestCost = cost;
+            }
+
+            return;
+        }
+
+        const pick = picks[index];
+        const options: (Team | null)[] = pick.pinned ? [pick.team] : complete ? [1, 2] : [1, 2, null];
+
+        for (const team of options) {
+            if (team !== null && placed.filter((other) => other.team === team).length >= perTeam) {
+                continue;
+            }
+
+            // Leaving a player unplaced is worse than moving them.
+            const change = team === pick.team ? 0 : team === null ? 1.5 : 1;
+
+            place(index + 1, [...placed, { ...pick, team }], cost + change);
+        }
+    };
+
+    place(0, [], 0);
+
+    return best;
 }
 
-/** Whether a team is full of players pinned to it. */
-export function isTeamPinned(picks: CourtPick[], team: Team, perTeam: number): boolean {
-    return picks.filter((pick) => pick.pinned && pick.team === team).length >= perTeam;
+/**
+ * Pin a player (and their locked-in partner) to a team, or unpin them when
+ * they are pinned to it already. Null when the team is full of pinned players.
+ */
+export function pinToTeam(
+    picks: CourtPick[],
+    id: number,
+    team: Team,
+    perTeam: number,
+    players: StackPlayer[],
+): CourtPick[] | null {
+    const ids = withPartner(id, players);
+    const target = picks.find((pick) => pick.id === id);
+
+    if (target?.pinned && target.team === team) {
+        return picks.map((pick) => (ids.includes(pick.id) ? { ...pick, pinned: false } : pick));
+    }
+
+    const pinned = picks.map((pick): CourtPick => (ids.includes(pick.id) ? { ...pick, team, pinned: true } : pick));
+
+    return settle(pinned, new Map(players.map((player) => [player.id, player])), perTeam);
+}
+
+/** Add players by hand. Teams already shown make way where a locked-in pair needs them to. */
+export function addPicks(picks: CourtPick[], ids: number[], perTeam: number, players: StackPlayer[]): CourtPick[] {
+    const byId = new Map(players.map((player) => [player.id, player]));
+    const added = [...picks, ...ids.map((id): CourtPick => ({ id, team: null, pinned: false, drawn: false }))];
+
+    // Whether the server can still place everyone without a team.
+    const fits = (candidate: CourtPick[]) =>
+        settle(
+            candidate.map((pick) => ({ ...pick, pinned: pick.team !== null })),
+            byId,
+            perTeam,
+            true,
+        ) !== null;
+
+    const loosened = added.map((pick) => (pick.pinned ? pick : { ...pick, team: null }));
+    const free = added.map((pick) => ({ ...pick, team: null, pinned: false }));
+
+    return [added, loosened].find(fits) ?? free;
 }

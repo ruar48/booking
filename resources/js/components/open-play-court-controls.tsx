@@ -1,5 +1,5 @@
 import { router } from '@inertiajs/react';
-import { CircleCheck, Megaphone, Shuffle, UserCog } from 'lucide-react';
+import { CircleCheck, Lock, Megaphone, Shuffle, UserCog } from 'lucide-react';
 import { useState } from 'react';
 
 import { SkillLevelBadge } from '@/components/skill-level-badge';
@@ -15,16 +15,16 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { isTeamPinned, pinToTeam, shuffleTeams } from '@/lib/open-play-shuffle';
+import { addPicks, pinToTeam, shuffleTeams, withPartner } from '@/lib/open-play-shuffle';
 import type { CourtPick } from '@/lib/open-play-shuffle';
 import { cn } from '@/lib/utils';
-import type { OpenPlayStackBoard as Board, StackCourt } from '@/types/booking';
 import {
     assign as assignCourt,
     call as callNext,
     finish as finishCourt,
     score as updateScore,
 } from '@/routes/open-play/courts';
+import type { OpenPlayStackBoard as Board, StackCourt } from '@/types/booking';
 
 const visit = { preserveScroll: true, preserveState: true } as const;
 
@@ -172,12 +172,15 @@ function ChoosePlayersDialog({ sessionId, court, board, onClose }: Props & { onC
         setNoGame(false);
     };
 
-    const toggle = (id: number) =>
-        change(
-            picks.some((pick) => pick.id === id)
-                ? picks.filter((pick) => pick.id !== id)
-                : [...picks, { id, team: null, pinned: false, drawn: false }],
-        );
+    // Locked-in partners are picked together.
+    const unit = (id: number) => (doubles ? withPartner(id, players) : [id]);
+
+    const toggle = (id: number) => {
+        const ids = unit(id);
+        const others = picks.filter((pick) => !ids.includes(pick.id));
+
+        change(picks.some((pick) => pick.id === id) ? others : addPicks(others, ids, perTeam, players));
+    };
 
     const shuffle = () => {
         const next = matching && shuffleTeams({ picks, players, size: board.playersPerCourt, matching, override });
@@ -229,9 +232,12 @@ function ChoosePlayersDialog({ sessionId, court, board, onClose }: Props & { onC
                                 <Label className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 px-3 py-2.5 font-normal">
                                     <Checkbox
                                         checked={picked}
-                                        disabled={!picked && full}
+                                        disabled={!picked && picks.length + unit(player.id).length > board.playersPerCourt}
                                         onCheckedChange={() => toggle(player.id)}
                                     />
+                                    {doubles && player.partnerId !== null && (
+                                        <Lock className="size-3.5 shrink-0 text-primary" aria-label="Locked in" />
+                                    )}
                                     <span className="min-w-0 flex-1 truncate">
                                         {player.name}
                                         {player.resting && <span className="text-muted-foreground"> · resting</span>}
@@ -247,6 +253,7 @@ function ChoosePlayersDialog({ sessionId, court, board, onClose }: Props & { onC
                                         {([1, 2] as const).map((team) => {
                                             const here = pick.team === team;
                                             const pinned = here && pick.pinned;
+                                            const next = pinToTeam(picks, player.id, team, perTeam, players);
 
                                             return (
                                                 <Button
@@ -261,8 +268,8 @@ function ChoosePlayersDialog({ sessionId, court, board, onClose }: Props & { onC
                                                     aria-label={`Team ${team}`}
                                                     aria-pressed={pinned}
                                                     title={pinned ? `Kept on team ${team}` : `Keep on team ${team}`}
-                                                    disabled={!pinned && isTeamPinned(picks, team, perTeam)}
-                                                    onClick={() => change(pinToTeam(picks, player.id, team, perTeam))}
+                                                    disabled={next === null}
+                                                    onClick={() => next && change(next)}
                                                 >
                                                     {team}
                                                 </Button>

@@ -145,8 +145,15 @@ class OpenPlayStackService
                 'resource_id' => null,
             ]);
 
+            $unlocked = $this->unlock($session, $entry);
+
             if ($court !== null) {
                 $this->leaveGame($session, $court, $entry->player_id);
+            }
+
+            // Whoever they were locked in with can be called without them.
+            if ($unlocked) {
+                $this->fillCourts($session);
             }
         });
     }
@@ -173,6 +180,72 @@ class OpenPlayStackService
             }
 
             $entry->update(['status' => OpenPlayStackStatus::SittingOut]);
+
+            if ($this->unlock($session, $entry)) {
+                $this->fillCourts($session);
+            }
+        });
+    }
+
+    /**
+     * Lock two waiting players in as partners: until they are unlocked, or one
+     * of them sits out, they are called together and play on the same team.
+     * They wait at whichever of their two places is further back.
+     *
+     * @throws OpenPlayStackException
+     */
+    public function lockPartners(OpenPlaySession $session, OpenPlayStackEntry $entry, int $partnerEntryId): void
+    {
+        $this->assertPaddleStacking($session);
+
+        if ($session->team_size->playersPerCourt() !== 4) {
+            throw new OpenPlayStackException(__('Partners can only be locked in for doubles.'));
+        }
+
+        $this->locked($session, function () use ($session, $entry, $partnerEntryId): void {
+            $pair = $session->stackEntries()
+                ->with('player.user:id,name')
+                ->whereKey([$entry->id, $partnerEntryId])
+                ->where('status', OpenPlayStackStatus::Waiting)
+                ->get();
+
+            if ($pair->count() !== 2) {
+                throw new OpenPlayStackException(__('Pick two players who are waiting in line.'));
+            }
+
+            $taken = $pair->first(fn (OpenPlayStackEntry $member): bool => $member->partner_entry_id !== null);
+
+            if ($taken !== null) {
+                throw new OpenPlayStackException(__(':name is already locked in with a partner.', ['name' => $this->name($taken)]));
+            }
+
+            [$one, $two] = $pair->all();
+
+            // Advanced and Beginner: no setting or override lets them play.
+            $refusal = $this->matchmaker->refusal([[$one], [$two]], OpenPlayMatchingSettings::current(), override: true);
+
+            if ($refusal !== null) {
+                throw new OpenPlayStackException($refusal);
+            }
+
+            $one->update(['partner_entry_id' => $two->id]);
+            $two->update(['partner_entry_id' => $one->id]);
+        });
+    }
+
+    /**
+     * @throws OpenPlayStackException
+     */
+    public function unlockPartners(OpenPlaySession $session, OpenPlayStackEntry $entry): void
+    {
+        $this->assertPaddleStacking($session);
+
+        $this->locked($session, function () use ($session, $entry): void {
+            if (! $this->unlock($session, $entry)) {
+                throw new OpenPlayStackException(__('That player isn\'t locked in with a partner.'));
+            }
+
+            $this->fillCourts($session);
         });
     }
 
@@ -335,9 +408,19 @@ class OpenPlayStackService
                 throw new OpenPlayStackException(__('Pick :count players for a game.', ['count' => $size]));
             }
 
-            $perTeam = intdiv($size, 2);
+            $chosenIds = $chosen->pluck('id');
+            $alone = $chosen->first(fn (OpenPlayStackEntry $entry): bool => $size === 4
+                && $entry->partner_entry_id !== null
+                && ! $chosenIds->contains($entry->partner_entry_id));
+
+            if ($alone !== null) {
+                throw new OpenPlayStackException(__(':name is locked in with a partner. Pick both, or unlock them first.', [
+                    'name' => $this->name($alone),
+                ]));
+            }
+
             $teams = $this->matchmaker->split($chosen->all(), $chosenTeams)
-                ?? throw new OpenPlayStackException(trans_choice('A team has only :count player.|A team has only :count players.', $perTeam, ['count' => $perTeam]));
+                ?? throw new OpenPlayStackException(__('Those teams can\'t be made: each side has :count, and locked-in partners stay together.', ['count' => intdiv($size, 2)]));
 
             if (($refusal = $this->matchmaker->refusal($teams, $settings, $override)) !== null) {
                 throw new OpenPlayStackException($refusal);
@@ -348,7 +431,7 @@ class OpenPlayStackService
 
             if ($resting !== null && ! $override) {
                 throw new OpenPlayStackException(__(':name has just played and is resting for a game.', [
-                    'name' => $resting->player->user?->name ?? __('That player'),
+                    'name' => $this->name($resting),
                 ]));
             }
 
@@ -545,7 +628,11 @@ class OpenPlayStackService
         $settings = OpenPlayMatchingSettings::current();
         $size = $session->team_size->playersPerCourt();
         $latestGame = $this->games->latestNumber($session);
-        $resting = fn (OpenPlayStackEntry $entry): bool => ! $settings->allowBackToBack && $entry->isResting($latestGame);
+        $byId = $entries->keyBy('id');
+
+        // While one locked-in partner rests, both wait.
+        $resting = fn (OpenPlayStackEntry $entry): bool => ! $settings->allowBackToBack
+            && ($entry->isResting($latestGame) || $byId->get($entry->partner_entry_id)?->isResting($latestGame));
 
         // The order they would be called in; players resting come after.
         $waiting = $this->inCallingOrder($byStatus->get(OpenPlayStackStatus::Waiting->value, collect()), $settings)
@@ -732,18 +819,27 @@ class OpenPlayStackService
     }
 
     /**
-     * Fewest games first, when that is the rule, then place in line.
+     * Fewest games first, when that is the rule, then place in line. Locked-in
+     * partners come one after the other, at the place of the later one.
      *
      * @param  Collection<int, OpenPlayStackEntry>  $entries
      * @return Collection<int, OpenPlayStackEntry>
      */
     private function inCallingOrder(Collection $entries, OpenPlayMatchingSettings $settings): Collection
     {
-        $order = fn (OpenPlayStackEntry $entry): array => [
+        $byId = $entries->keyBy('id');
+
+        $own = fn (OpenPlayStackEntry $entry): array => [
             $settings->fewestGamesFirst ? $entry->queueCount($settings->averageLatecomers) : 0,
             $entry->position,
             $entry->id,
         ];
+
+        $order = function (OpenPlayStackEntry $entry) use ($byId, $own): array {
+            $partner = $byId->get($entry->partner_entry_id);
+
+            return [...($partner !== null ? max($own($entry), $own($partner)) : $own($entry)), ...$own($entry)];
+        };
 
         return $entries
             ->sort(fn (OpenPlayStackEntry $a, OpenPlayStackEntry $b): int => $order($a) <=> $order($b))
@@ -848,6 +944,7 @@ class OpenPlayStackService
         $session->stackEntries()->update([
             'status' => OpenPlayStackStatus::SittingOut,
             'resource_id' => null,
+            'partner_entry_id' => null,
         ]);
 
         $session->fresh()->update(['board_status' => OpenPlayBoardStatus::Ended]);
@@ -878,6 +975,22 @@ class OpenPlayStackService
         if ($message !== null) {
             throw new OpenPlayStackException($message);
         }
+    }
+
+    /**
+     * @return bool Whether they were locked in with anyone.
+     */
+    private function unlock(OpenPlaySession $session, OpenPlayStackEntry $entry): bool
+    {
+        return $session->stackEntries()
+            ->whereNotNull('partner_entry_id')
+            ->where(fn ($query) => $query->whereKey($entry->id)->orWhere('partner_entry_id', $entry->id))
+            ->update(['partner_entry_id' => null]) > 0;
+    }
+
+    private function name(OpenPlayStackEntry $entry): string
+    {
+        return $entry->player?->user?->name ?? __('That player');
     }
 
     /**
@@ -986,6 +1099,7 @@ class OpenPlayStackService
             'gender' => $entry->player?->gender,
             'skillLevel' => ($entry->player?->skillLevel() ?? SkillLevel::Beginner)->value,
             'team' => $team,
+            'partnerId' => $entry->partner_entry_id,
             'waitingSince' => $entry->status === OpenPlayStackStatus::Waiting ? $entry->waiting_since?->toIso8601String() : null,
             'gamesPlayed' => $entry->games_played,
         ];

@@ -1,9 +1,10 @@
 import { router } from '@inertiajs/react';
-import { CalendarDays, Clock, Layers, LogOut, MapPin, Plus, UserPlus, Users } from 'lucide-react';
+import { CalendarDays, Clock, Layers, Lock, LockOpen, LogOut, MapPin, Plus, UserPlus, Users } from 'lucide-react';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { OpenPlayCourtControls } from '@/components/open-play-court-controls';
+import { OpenPlayPartnerDialog } from '@/components/open-play-partner-dialog';
 import { OpenPlayVoicePanel } from '@/components/open-play-voice-panel';
 import { GameLevelBadge, SkillLevelBadge } from '@/components/skill-level-badge';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -19,6 +20,7 @@ import {
     everyone as stackEveryone,
     store as stackPlayer,
 } from '@/routes/open-play/stack';
+import { unlock as unlockPartners } from '@/routes/open-play/stack/partner';
 import type {
     OpenPlaySession,
     OpenPlayStackBoard as Board,
@@ -44,6 +46,7 @@ const visit = { preserveScroll: true, preserveState: true } as const;
  */
 export function OpenPlayStackBoard({ session, board, staff = false, myPlayerId = null }: Props) {
     const [busy, setBusy] = useState<string | null>(null);
+    const [locking, setLocking] = useState<StackPlayer | null>(null);
 
     const run = (key: string, send: (options: { onFinish: () => void }) => void) => {
         setBusy(key);
@@ -52,6 +55,9 @@ export function OpenPlayStackBoard({ session, board, staff = false, myPlayerId =
 
     const groupSize = board.playersPerCourt;
     const nextGroup = board.nextUp[0] ?? [];
+    const doubles = groupSize === 4;
+    const partnerName = (player: StackPlayer) =>
+        doubles ? board.waiting.find((other) => other.id === player.partnerId)?.name : undefined;
 
     return (
         <div className="space-y-6">
@@ -132,26 +138,57 @@ export function OpenPlayStackBoard({ session, board, staff = false, myPlayerId =
                                             position={index + 1}
                                             nextUp={nextGroup.includes(player.id)}
                                             isMe={player.playerId === myPlayerId}
+                                            partnerName={partnerName(player)}
                                             action={
                                                 staff ? (
-                                                    <Button
-                                                        type="button"
-                                                        size="sm"
-                                                        variant="ghost"
-                                                        className="text-muted-foreground"
-                                                        disabled={busy === `out-${player.id}`}
-                                                        onClick={() =>
-                                                            run(`out-${player.id}`, (options) =>
-                                                                router.delete(sitOut([session.id, player.id]).url, {
-                                                                    ...visit,
-                                                                    ...options,
-                                                                }),
-                                                            )
-                                                        }
-                                                    >
-                                                        <LogOut className="size-4" />
-                                                        Sit out
-                                                    </Button>
+                                                    <div className="flex shrink-0 items-center">
+                                                        {doubles && (
+                                                            <Button
+                                                                type="button"
+                                                                size="sm"
+                                                                variant="ghost"
+                                                                className="text-muted-foreground"
+                                                                disabled={busy === `lock-${player.id}`}
+                                                                onClick={() =>
+                                                                    player.partnerId === null
+                                                                        ? setLocking(player)
+                                                                        : run(`lock-${player.id}`, (options) =>
+                                                                              router.delete(
+                                                                                  unlockPartners([session.id, player.id]).url,
+                                                                                  { ...visit, ...options },
+                                                                              ),
+                                                                          )
+                                                                }
+                                                            >
+                                                                {player.partnerId === null ? (
+                                                                    <Lock className="size-4" />
+                                                                ) : (
+                                                                    <LockOpen className="size-4" />
+                                                                )}
+                                                                <span className="sr-only sm:not-sr-only">
+                                                                    {player.partnerId === null ? 'Lock in' : 'Unlock'}
+                                                                </span>
+                                                            </Button>
+                                                        )}
+                                                        <Button
+                                                            type="button"
+                                                            size="sm"
+                                                            variant="ghost"
+                                                            className="text-muted-foreground"
+                                                            disabled={busy === `out-${player.id}`}
+                                                            onClick={() =>
+                                                                run(`out-${player.id}`, (options) =>
+                                                                    router.delete(sitOut([session.id, player.id]).url, {
+                                                                        ...visit,
+                                                                        ...options,
+                                                                    }),
+                                                                )
+                                                            }
+                                                        >
+                                                            <LogOut className="size-4" />
+                                                            <span className="sr-only sm:not-sr-only">Sit out</span>
+                                                        </Button>
+                                                    </div>
                                                 ) : undefined
                                             }
                                         />
@@ -162,6 +199,15 @@ export function OpenPlayStackBoard({ session, board, staff = false, myPlayerId =
                     )}
                 </CardContent>
             </Card>
+
+            {locking && (
+                <OpenPlayPartnerDialog
+                    sessionId={session.id}
+                    player={locking}
+                    board={board}
+                    onClose={() => setLocking(null)}
+                />
+            )}
 
             {staff && (
                 <div className="grid gap-6 lg:grid-cols-2">
@@ -367,6 +413,9 @@ function PlayerChip({ player, isMe }: { player: StackPlayer; isMe: boolean }) {
         <div className="flex items-center gap-2">
             <PlayerAvatar name={player.name} avatar={player.avatar} gender={player.gender} />
             <span className="min-w-0 truncate text-sm font-medium">{player.name}</span>
+            {player.partnerId !== null && (
+                <Lock className="size-3.5 shrink-0 text-primary" aria-label="Locked in with a partner" />
+            )}
             {isMe && <YouBadge />}
             <SkillLevelBadge level={player.skillLevel} className="ml-auto" />
         </div>
@@ -378,12 +427,15 @@ function PlayerRow({
     position,
     nextUp,
     isMe,
+    partnerName,
     action,
 }: {
     player: StackPlayer;
     position: number;
     nextUp: boolean;
     isMe: boolean;
+    /** Who they are locked in with. */
+    partnerName?: string;
     action?: ReactNode;
 }) {
     return (
@@ -403,6 +455,12 @@ function PlayerRow({
                     )}
                     {player.resting && <Badge variant="secondary">Resting</Badge>}
                 </p>
+                {partnerName && (
+                    <p className="flex items-center gap-1 text-xs font-medium text-primary">
+                        <Lock className="size-3 shrink-0" />
+                        <span className="truncate">Locked in with {partnerName}</span>
+                    </p>
+                )}
                 <p className="text-xs text-muted-foreground">
                     {player.gamesPlayed} {player.gamesPlayed === 1 ? 'game' : 'games'} played
                 </p>

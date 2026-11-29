@@ -31,6 +31,8 @@ Route::prefix('open-play/{open_play}')->name('open-play.')->group(function () {
     Route::post('stack', [OpenPlayStackController::class, 'store'])->name('stack.store');
     Route::post('stack/everyone', [OpenPlayStackController::class, 'storeEveryone'])->name('stack.everyone');
     Route::delete('stack/{stackEntry}', [OpenPlayStackController::class, 'destroy'])->scopeBindings()->name('stack.destroy');
+    Route::put('stack/{stackEntry}/partner', [OpenPlayStackController::class, 'lockPartners'])->scopeBindings()->name('stack.partner.lock');
+    Route::delete('stack/{stackEntry}/partner', [OpenPlayStackController::class, 'unlockPartners'])->scopeBindings()->name('stack.partner.unlock');
     Route::post('courts/{resource}/finish', [OpenPlayStackController::class, 'finish'])->scopeBindings()->name('courts.finish');
     Route::patch('courts/{resource}/score', [OpenPlayStackController::class, 'score'])->scopeBindings()->name('courts.score');
     Route::post('courts/{resource}/call', [OpenPlayStackController::class, 'call'])->scopeBindings()->name('courts.call');

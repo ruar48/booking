@@ -22,6 +22,9 @@ use Illuminate\Support\Collection;
  * it can fill the court. Only when no fair game includes them does the next
  * person in line get to lead one.
  *
+ * Locked-in partners are called together and on the same team, so a pair is
+ * one unit of the line; a pair that isn't all there isn't called at all.
+ *
  * Every entry passed in must have its player loaded.
  */
 class PaddleMatchmaker
@@ -42,6 +45,7 @@ class PaddleMatchmaker
      */
     public function next(Collection $waiting, int $size, OpenPlayMatchingSettings $settings): ?array
     {
+        $waiting = $this->wholePairs($waiting, $size);
         $candidates = $this->candidates($waiting, $size, $settings);
 
         if ($candidates === []) {
@@ -125,8 +129,8 @@ class PaddleMatchmaker
 
     /**
      * The fairest two teams from a group: closest by skill level, then by
-     * skill rating. Players whose team was chosen for them stay on it; null
-     * when a team was chosen for too many of them.
+     * skill rating. Locked-in partners share a team, and players whose team was
+     * chosen for them stay on it; null when that can't be done.
      *
      * @param  list<OpenPlayStackEntry>  $entries
      * @param  array<int, int>  $chosen  Team 1 or 2, by entry id.
@@ -136,7 +140,10 @@ class PaddleMatchmaker
     {
         if (count($entries) === 4) {
             [$a, $b, $c, $d] = $entries;
-            $splits = [[[$a, $b], [$c, $d]], [[$a, $c], [$b, $d]], [[$a, $d], [$b, $c]]];
+            $splits = array_filter(
+                [[[$a, $b], [$c, $d]], [[$a, $c], [$b, $d]], [[$a, $d], [$b, $c]]],
+                fn (array $teams): bool => ! $this->separatesPartners($teams),
+            );
         } else {
             $half = intdiv(count($entries), 2);
             $splits = [[array_slice($entries, 0, $half), array_slice($entries, $half)]];
@@ -170,67 +177,134 @@ class PaddleMatchmaker
      */
     private function candidates(Collection $waiting, int $size, OpenPlayMatchingSettings $settings): array
     {
-        $lines = [];
         $places = $waiting->values()->mapWithKeys(fn (OpenPlayStackEntry $entry, int $place): array => [$entry->id => $place])->all();
-
-        foreach (SkillLevel::cases() as $level) {
-            $lines[$level->value] = $waiting
-                ->filter(fn (OpenPlayStackEntry $entry): bool => $this->level($entry) === $level)
-                ->values();
-        }
-
         $candidates = [];
 
-        foreach ($lines as $line) {
-            if ($line->count() >= $size) {
-                $candidates[] = $this->candidate($line->take($size), $places, mixed: false, settings: $settings);
-            }
-        }
+        foreach ($this->groups($this->lines($waiting, $size), $size) as $group) {
+            $entries = collect($group)->sortBy(fn (OpenPlayStackEntry $entry): int => $places[$entry->id])->values();
+            $teams = $this->split($entries->all());
 
-        foreach ([[SkillLevel::Advanced, SkillLevel::Intermediate], [SkillLevel::Intermediate, SkillLevel::Beginner]] as [$high, $low]) {
-            if (! $this->mixes($high, $settings)) {
+            if ($teams === null || $this->refusal($teams, $settings, override: false) !== null) {
                 continue;
             }
 
-            for ($movingDown = 1; $movingDown <= intdiv($size, 2); $movingDown++) {
-                $stayers = $size - $movingDown;
+            $mixed = $entries->unique(fn (OpenPlayStackEntry $entry): int => $this->level($entry)->rank())->count() > 1;
 
-                if ($lines[$high->value]->count() < $movingDown || $lines[$low->value]->count() < $stayers) {
-                    continue;
-                }
-
-                $group = $lines[$high->value]->take($movingDown)->concat($lines[$low->value]->take($stayers));
-                $candidate = $this->candidate($group, $places, mixed: true, settings: $settings);
-
-                if ($this->levelGap($candidate['teams']) <= $settings->maxTeamGap) {
-                    $candidates[] = $candidate;
-                }
-            }
+            $candidates[] = [
+                'entries' => $entries->all(),
+                'teams' => $teams,
+                'order' => [
+                    $settings->prioritizeSameLevel && $mixed ? 1 : 0,
+                    $settings->prioritizeSameLevel ? $this->levelGap($teams) : 0,
+                    $settings->fewestGamesFirst ? $entries->sum(fn (OpenPlayStackEntry $entry): int => $entry->queueCount($settings->averageLatecomers)) : 0,
+                    ...$entries->map(fn (OpenPlayStackEntry $entry): int => $places[$entry->id])->all(),
+                ],
+            ];
         }
 
         return $candidates;
     }
 
     /**
-     * @param  Collection<int, OpenPlayStackEntry>  $group
-     * @param  array<int, int>  $places  Place in line, by entry id.
-     * @return array{entries: list<OpenPlayStackEntry>, teams: array{list<OpenPlayStackEntry>, list<OpenPlayStackEntry>}, order: list<int>}
+     * The line by level, in units of a player or a locked-in pair: single
+     * players of each level, and pairs of each two levels.
+     *
+     * @param  Collection<int, OpenPlayStackEntry>  $waiting  Whole pairs only.
+     * @return list<list<list<OpenPlayStackEntry>>>
      */
-    private function candidate(Collection $group, array $places, bool $mixed, OpenPlayMatchingSettings $settings): array
+    private function lines(Collection $waiting, int $size): array
     {
-        $entries = $group->sortBy(fn (OpenPlayStackEntry $entry): int => $places[$entry->id])->values()->all();
-        $teams = $this->split($entries);
+        $byId = $waiting->keyBy('id');
+        $placed = [];
+        $lines = [];
 
-        return [
-            'entries' => $entries,
-            'teams' => $teams,
-            'order' => [
-                $settings->prioritizeSameLevel && $mixed ? 1 : 0,
-                $settings->prioritizeSameLevel ? $this->levelGap($teams) : 0,
-                $settings->fewestGamesFirst ? $group->sum(fn (OpenPlayStackEntry $entry): int => $entry->queueCount($settings->averageLatecomers)) : 0,
-                ...array_map(fn (OpenPlayStackEntry $entry): int => $places[$entry->id], $entries),
-            ],
-        ];
+        foreach ($waiting as $entry) {
+            if (isset($placed[$entry->id])) {
+                continue;
+            }
+
+            $partner = $this->pairsUp($size) && $entry->partner_entry_id !== null ? $byId->get($entry->partner_entry_id) : null;
+            $unit = array_values(array_filter([$entry, $partner]));
+            $ranks = array_map(fn (OpenPlayStackEntry $member): int => $this->level($member)->rank(), $unit);
+            sort($ranks);
+
+            foreach ($unit as $member) {
+                $placed[$member->id] = true;
+            }
+
+            $lines[implode('+', $ranks)][] = $unit;
+        }
+
+        return array_values($lines);
+    }
+
+    /**
+     * Every way to fill a court from the front of these lines.
+     *
+     * @param  list<list<list<OpenPlayStackEntry>>>  $lines
+     * @return list<list<OpenPlayStackEntry>>
+     */
+    private function groups(array $lines, int $size): array
+    {
+        if ($size === 0) {
+            return [[]];
+        }
+
+        if ($lines === []) {
+            return [];
+        }
+
+        $line = array_shift($lines);
+        $groups = [];
+
+        for ($units = 0; $units <= count($line); $units++) {
+            $taken = array_merge(...array_slice($line, 0, $units));
+
+            if (count($taken) > $size) {
+                break;
+            }
+
+            foreach ($this->groups($lines, $size - count($taken)) as $rest) {
+                $groups[] = [...$taken, ...$rest];
+            }
+        }
+
+        return $groups;
+    }
+
+    /**
+     * Leaves out anyone whose locked-in partner isn't in line with them.
+     *
+     * @param  Collection<int, OpenPlayStackEntry>  $waiting
+     * @return Collection<int, OpenPlayStackEntry>
+     */
+    private function wholePairs(Collection $waiting, int $size): Collection
+    {
+        if (! $this->pairsUp($size)) {
+            return $waiting;
+        }
+
+        $ids = $waiting->pluck('id');
+
+        return $waiting
+            ->filter(fn (OpenPlayStackEntry $entry): bool => $entry->partner_entry_id === null || $ids->contains($entry->partner_entry_id))
+            ->values();
+    }
+
+    /** Partners only mean something with two players a side. */
+    private function pairsUp(int $size): bool
+    {
+        return $size === 4;
+    }
+
+    /**
+     * @param  array{list<OpenPlayStackEntry>, list<OpenPlayStackEntry>}  $teams
+     */
+    private function separatesPartners(array $teams): bool
+    {
+        $otherTeam = array_map(fn (OpenPlayStackEntry $entry): int => $entry->id, $teams[1]);
+
+        return collect($teams[0])->contains(fn (OpenPlayStackEntry $entry): bool => in_array($entry->partner_entry_id, $otherTeam, true));
     }
 
     /** Whether players of this level may move down a level to play. */
