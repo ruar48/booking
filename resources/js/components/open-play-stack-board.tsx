@@ -371,8 +371,13 @@ function PlayerRow({
                 </p>
                 <p className="text-xs text-muted-foreground">
                     {player.gamesPlayed} {player.gamesPlayed === 1 ? 'game' : 'games'} played
-                    {!!player.gamesCredit && ` (+${player.gamesCredit} late)`}
                 </p>
+                {!!player.gamesCredit && (
+                    <p className="text-xs text-amber-700 dark:text-amber-300">
+                        Counted as {player.gamesPlayed + player.gamesCredit}{' '}
+                        {player.gamesPlayed + player.gamesCredit === 1 ? 'game' : 'games'} in line
+                    </p>
+                )}
             </div>
             <SkillLevelBadge level={player.skillLevel} />
             {action}

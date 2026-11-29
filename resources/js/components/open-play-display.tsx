@@ -209,8 +209,13 @@ export function QueueList({ queue, level }: { queue: DisplayQueuePlayer[]; level
                             <p className="text-xs text-slate-400 2xl:text-base">
                                 {skillLevelLabels[player.level]} · {player.gamesPlayed}{' '}
                                 {player.gamesPlayed === 1 ? 'game' : 'games'}
-                                {player.gamesCredit > 0 && ` (+${player.gamesCredit} late)`}
                             </p>
+                            {player.gamesCredit > 0 && (
+                                <p className="text-xs text-amber-300/90 2xl:text-base">
+                                    Counted as {player.gamesPlayed + player.gamesCredit}{' '}
+                                    {player.gamesPlayed + player.gamesCredit === 1 ? 'game' : 'games'} in line
+                                </p>
+                            )}
                         </div>
                         <div className="flex flex-col items-end gap-1">
                             <Pill tone={player.nextUp ? 'blue' : 'gray'}>{player.nextUp ? 'Next up' : player.resting ? 'Resting' : 'Waiting'}</Pill>
