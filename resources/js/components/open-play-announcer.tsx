@@ -4,6 +4,7 @@ import { useSyncExternalStore } from 'react';
 import { announcer } from '@/lib/announcer';
 import { nextInLine } from '@/lib/open-play-announcements';
 import { cn } from '@/lib/utils';
+import { isProfessionalVoice, voiceLabel } from '@/lib/voice-quality';
 import type { OpenPlayDisplay } from '@/types/booking';
 
 function useAnnouncer() {
@@ -38,6 +39,8 @@ export function SoundSettings({ display }: { display: OpenPlayDisplay }) {
         return null;
     }
 
+    const professional = voices.filter(isProfessionalVoice);
+    const standard = voices.filter((voice) => !isProfessionalVoice(voice));
     const field = 'flex items-center gap-2 text-sm text-slate-300';
 
     return (
@@ -53,16 +56,30 @@ export function SoundSettings({ display }: { display: OpenPlayDisplay }) {
                     <select
                         value={settings.voiceURI ?? ''}
                         onChange={(event) => announcer.configure({ voiceURI: event.target.value || null })}
-                        className="max-w-48 rounded-lg bg-brand-navy px-2 py-1.5 text-white"
+                        className="max-w-64 rounded-lg bg-brand-navy px-2 py-1.5 text-white"
                     >
-                        <option value="">Automatic</option>
-                        {voices.map((voice) => (
-                            <option key={voice.voiceURI} value={voice.voiceURI}>
-                                {voice.name}
-                            </option>
-                        ))}
+                        <option value="">Best available ({voiceLabel(voices[0])})</option>
+                        {[
+                            { label: 'Professional', options: professional },
+                            { label: 'Standard', options: standard },
+                        ]
+                            .filter((group) => group.options.length > 0)
+                            .map((group) => (
+                                <optgroup key={group.label} label={group.label}>
+                                    {group.options.map((voice) => (
+                                        <option key={voice.voiceURI} value={voice.voiceURI}>
+                                            {voiceLabel(voice)}
+                                        </option>
+                                    ))}
+                                </optgroup>
+                            ))}
                     </select>
                 </label>
+            )}
+            {voices.length > 0 && professional.length === 0 && (
+                <p className="order-last w-full text-sm text-slate-400">
+                    This device only has standard voices. Microsoft Edge on a computer has the most professional ones.
+                </p>
             )}
             <label className={field}>
                 Speed

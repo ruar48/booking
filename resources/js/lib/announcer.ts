@@ -1,3 +1,5 @@
+import { bestVoicesFirst } from '@/lib/voice-quality';
+
 /**
  * Speaks announcements one at a time with the browser's own voice, after a
  * chime. One per page: there is one speaker to share.
@@ -18,6 +20,7 @@ export type AnnouncerState = {
     /** Being announced now; shown as a caption. */
     current: string | null;
     last: string | null;
+    /** English ones, best sounding first. */
     voices: SpeechSynthesisVoice[];
     settings: AnnouncerSettings;
 };
@@ -54,7 +57,9 @@ function synth(): SpeechSynthesis | null {
 }
 
 function loadVoices(): void {
-    update({ voices: (synth()?.getVoices() ?? []).filter((voice) => /^en\b/i.test(voice.lang)) });
+    const english = (synth()?.getVoices() ?? []).filter((voice) => /^en([-_]|$)/i.test(voice.lang));
+
+    update({ voices: bestVoicesFirst(english) });
 }
 
 function keepAwake(): void {
@@ -232,15 +237,8 @@ function speak(sentence: string): Promise<void> {
 
 function chosenVoice(): SpeechSynthesisVoice | null {
     const { voices, settings } = state;
-    const byLanguage = (pattern: RegExp) => voices.find((voice) => pattern.test(voice.lang));
 
-    return (
-        voices.find((voice) => voice.voiceURI === settings.voiceURI) ??
-        byLanguage(/^en[-_]PH/i) ??
-        byLanguage(/^en[-_]US/i) ??
-        voices[0] ??
-        null
-    );
+    return voices.find((voice) => voice.voiceURI === settings.voiceURI) ?? voices[0] ?? null;
 }
 
 /** Two rising notes, made here so there is no sound file to load. */
