@@ -1,5 +1,5 @@
 import { Head, Link, router, usePoll } from '@inertiajs/react';
-import { Layers, QrCode as QrCodeIcon } from 'lucide-react';
+import { Layers } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 
@@ -16,7 +16,6 @@ import {
     QueueList,
     Toggle,
 } from '@/components/open-play-display';
-import { QrCode } from '@/components/qr-code';
 import { useNow } from '@/hooks/use-now';
 import { useOpenPlayAnnouncements } from '@/hooks/use-open-play-announcements';
 import { useOpenPlayDisplayChannel } from '@/hooks/use-open-play-display-channel';
@@ -24,7 +23,6 @@ import { brand } from '@/lib/brand';
 import { formatDateTime } from '@/lib/format';
 import { skillLevelLabels } from '@/lib/skill-level';
 import type { SkillLevel } from '@/lib/skill-level';
-import { cn } from '@/lib/utils';
 import { display as displayRoute } from '@/routes/open-play';
 import type { OpenPlayBoardStatus, OpenPlayDisplay, PaddleGame, Paginated } from '@/types/booking';
 
@@ -43,7 +41,6 @@ const refresh = () => router.reload({ only: ['display'] });
 export default function OpenPlayDisplayPage({ level: initialLevel, display, history }: Props) {
     const [level, setLevel] = useState<SkillLevel | null>(initialLevel);
     const [online, setOnline] = useState(true);
-    const [showQr, setShowQr] = useState(false);
 
     usePoll(POLL_MS, { only: ['display'] });
     useOpenPlayDisplayChannel(refresh);
@@ -109,23 +106,11 @@ export default function OpenPlayDisplayPage({ level: initialLevel, display, hist
                             </p>
                         </div>
                     </div>
-                    <DisplayQr className="hidden shrink-0 2xl:flex" />
                     <div className="flex items-center gap-3 2xl:shrink-0">
                         <LiveStatus status={session?.status ?? null} online={online} />
                         <DisplayClock />
-                        <button
-                            type="button"
-                            onClick={() => setShowQr(!showQr)}
-                            aria-expanded={showQr}
-                            className="flex items-center gap-1.5 rounded-full bg-slate-200 px-3 py-2 text-sm font-semibold hover:bg-slate-300 2xl:hidden"
-                        >
-                            <QrCodeIcon className="size-4" />
-                            Share
-                        </button>
                     </div>
                 </header>
-
-                {showQr && <DisplayQr className="2xl:hidden" />}
 
                 <LevelFilter level={level} onChange={chooseLevel} />
 
@@ -310,22 +295,6 @@ function DisplayClock() {
             <p className="text-xs text-slate-500 2xl:text-lg">
                 {date.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })}
             </p>
-        </div>
-    );
-}
-
-/** Always the bare link, whatever level this screen is on. */
-function DisplayQr({ className }: { className?: string }) {
-    const path = displayRoute().url;
-    const url = typeof window === 'undefined' ? path : `${window.location.origin}${path}`;
-
-    return (
-        <div className={cn('flex items-center gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm 2xl:p-2 2xl:pr-5', className)}>
-            <QrCode value={url} size={112} className="shrink-0" />
-            <div className="min-w-0">
-                <p className="font-bold 2xl:text-xl">Follow along on your phone</p>
-                <p className="text-sm break-all text-slate-600">{url}</p>
-            </div>
         </div>
     );
 }
