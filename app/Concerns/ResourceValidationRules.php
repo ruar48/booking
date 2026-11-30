@@ -42,6 +42,8 @@ trait ResourceValidationRules
             'has_lighting' => ['sometimes', 'boolean'],
             'hourly_rate' => ['required', 'numeric', 'min:0'],
             'evening_rate' => ['nullable', 'numeric', 'min:0'],
+            'weekend_hourly_rate' => ['nullable', 'required_with:weekend_evening_rate', 'numeric', 'min:0'],
+            'weekend_evening_rate' => ['nullable', 'numeric', 'min:0'],
             'status' => ['sometimes', 'string', Rule::enum(ResourceStatus::class)],
             'photos' => ['nullable', 'array'],
             'photos.*' => ['string', 'max:255'],

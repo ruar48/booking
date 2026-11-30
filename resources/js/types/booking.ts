@@ -340,6 +340,10 @@ export type Resource = {
     hourly_rate: number;
     // Charged from 6pm; null means hourly_rate applies all day.
     evening_rate?: number | null;
+    // Charged on Saturday and Sunday; null means the weekday rates all week.
+    weekend_hourly_rate?: number | null;
+    // Weekend evenings; null means weekend_hourly_rate applies all day.
+    weekend_evening_rate?: number | null;
     status: string;
     photos?: string[] | null;
     description?: string | null;
@@ -360,6 +364,8 @@ export type SportRate = {
     evening: number | null;
     /** The courts don't all charge the same, so the rates are "from" prices. */
     varies: boolean;
+    /** Saturday and Sunday; null when the same rates apply all week. */
+    weekend: Pick<SportRate, 'day' | 'evening' | 'varies'> | null;
 };
 
 /** The home page's rates card (HomePageService::rates). */

@@ -134,8 +134,8 @@ export default function Terms({
             content: (
                 <ul>
                     <li>
-                        Court rates are per hour and are shown before you book. Some courts charge an evening rate from{' '}
-                        {eveningRateFrom}; a booking that runs into the evening is charged at each rate for the time in
+                        Court rates are per hour and are shown before you book. Some courts charge different rates
+                        on Saturdays and Sundays, or an evening rate from {eveningRateFrom}; a booking that runs into the evening is charged at each rate for the time in
                         it.
                     </li>
                     <li>

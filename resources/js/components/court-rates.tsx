@@ -1,10 +1,10 @@
 import { formatPrice } from '@/lib/format';
 import { cn } from '@/lib/utils';
-import type { VenueRates } from '@/types/booking';
+import type { SportRate, VenueRates } from '@/types/booking';
 
 /**
  * What playing costs, for the public home page beside the court rules: the
- * main sport's day and evening rates up front, then the other sports and the
+ * main sport's day, evening and weekend rates up front, then the other sports and the
  * paddle rental. Rates come from the courts themselves, so the card never
  * disagrees with checkout.
  */
@@ -20,8 +20,6 @@ export function CourtRates({
     if (!main) {
         return null;
     }
-
-    const from = main.varies ? 'from ' : '';
 
     return (
         <section
@@ -42,25 +40,20 @@ export function CourtRates({
             <p className="mt-1 text-xs text-slate-500">{main.label}</p>
 
             <div className="mt-auto grid gap-4 pt-4 @2xl:grid-cols-2 @2xl:gap-10">
-                <dl className="space-y-4">
-                    <MainRate
-                        label={main.evening === null ? 'All day' : 'Daytime'}
-                        detail={
-                            main.evening === null
-                                ? null
-                                : `Until ${rates.eveningFrom}`
-                        }
-                        amount={`${from}${formatPrice(main.day)}`}
+                <div className="space-y-4">
+                    <MainRates
+                        heading={main.weekend ? 'Monday – Friday' : null}
+                        rates={main}
+                        eveningFrom={rates.eveningFrom}
                     />
-                    {main.evening !== null ? (
-                        <MainRate
-                            label="Evening"
-                            detail={`From ${rates.eveningFrom}`}
-                            amount={`${from}${formatPrice(main.evening)}`}
-                            accent
+                    {main.weekend ? (
+                        <MainRates
+                            heading="Saturday – Sunday"
+                            rates={main.weekend}
+                            eveningFrom={rates.eveningFrom}
                         />
                     ) : null}
-                </dl>
+                </div>
 
                 {others.length > 0 || rates.paddleRental ? (
                     <dl className="space-y-2 border-t border-slate-100 pt-4 text-sm @2xl:self-end @2xl:border-t-0 @2xl:border-l @2xl:pt-0 @2xl:pl-10">
@@ -84,6 +77,18 @@ export function CourtRates({
                                         <span className="block text-xs text-slate-500">
                                             {formatPrice(sport.evening)}/hr from{' '}
                                             {rates.eveningFrom}
+                                        </span>
+                                    ) : null}
+                                    {sport.weekend ? (
+                                        <span className="block text-xs text-slate-500">
+                                            Sat–Sun{' '}
+                                            {sport.weekend.varies
+                                                ? 'from '
+                                                : ''}
+                                            {formatPrice(sport.weekend.day)}/hr
+                                            {sport.weekend.evening !== null
+                                                ? `, ${formatPrice(sport.weekend.evening)}/hr from ${rates.eveningFrom}`
+                                                : null}
                                         </span>
                                     ) : null}
                                 </dd>
@@ -111,6 +116,45 @@ export function CourtRates({
                 ) : null}
             </div>
         </section>
+    );
+}
+
+function MainRates({
+    heading,
+    rates,
+    eveningFrom,
+}: {
+    heading: string | null;
+    rates: Pick<SportRate, 'day' | 'evening' | 'varies'>;
+    eveningFrom: string;
+}) {
+    const from = rates.varies ? 'from ' : '';
+
+    return (
+        <div>
+            {heading ? (
+                <h3 className="mb-2 text-xs font-semibold text-slate-500">
+                    {heading}
+                </h3>
+            ) : null}
+            <dl className="space-y-4">
+                <MainRate
+                    label={rates.evening === null ? 'All day' : 'Daytime'}
+                    detail={
+                        rates.evening === null ? null : `Until ${eveningFrom}`
+                    }
+                    amount={`${from}${formatPrice(rates.day)}`}
+                />
+                {rates.evening !== null ? (
+                    <MainRate
+                        label="Evening"
+                        detail={`From ${eveningFrom}`}
+                        amount={`${from}${formatPrice(rates.evening)}`}
+                        accent
+                    />
+                ) : null}
+            </dl>
+        </div>
     );
 }
 

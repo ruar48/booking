@@ -44,3 +44,30 @@ it('accepts the new sports when creating a resource', function (Sport $sport) {
 
     expect(Resource::query()->where('sport', $sport)->count())->toBe(1);
 })->with([Sport::TableTennis, Sport::PickleRange]);
+
+it('saves weekend rates, and needs the weekend day rate with the evening one', function () {
+    $court = Resource::factory()->create(['sport' => Sport::Pickleball, 'surface_type' => 'acrylic', 'location_type' => 'indoor']);
+    $payload = [
+        ...$court->only(['name', 'resource_number', 'surface_type', 'location_type']),
+        'sport' => Sport::Pickleball->value,
+        'hourly_rate' => 100,
+        'evening_rate' => 150,
+        'weekend_hourly_rate' => 150,
+        'weekend_evening_rate' => 200,
+    ];
+
+    $this->actingAs(resourceSportsAdmin())
+        ->put(route('resources.update', $court), [...$payload, 'weekend_hourly_rate' => null])
+        ->assertSessionHasErrors('weekend_hourly_rate');
+
+    $this->put(route('resources.update', $court), $payload)->assertSessionHasNoErrors();
+
+    expect($court->refresh())
+        ->weekend_hourly_rate->toBe('150.00')
+        ->weekend_evening_rate->toBe('200.00');
+
+    $this->put(route('resources.update', $court), [...$payload, 'weekend_hourly_rate' => null, 'weekend_evening_rate' => null])
+        ->assertSessionHasNoErrors();
+
+    expect($court->refresh()->weekend_hourly_rate)->toBeNull();
+});

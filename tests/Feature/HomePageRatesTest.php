@@ -48,8 +48,8 @@ it('shows what bookable courts charge by day and evening, and the cheapest paddl
             ->component('welcome')
             ->where('rates.eveningFrom', '6 PM')
             ->where('rates.sports', [
-                ['sport' => 'pickleball', 'label' => 'Pickleball', 'unit' => 'courts', 'day' => 200, 'evening' => 250, 'varies' => false],
-                ['sport' => 'billiards', 'label' => 'Billiard', 'unit' => 'tables', 'day' => 15, 'evening' => null, 'varies' => false],
+                ['sport' => 'pickleball', 'label' => 'Pickleball', 'unit' => 'courts', 'day' => 200, 'evening' => 250, 'varies' => false, 'weekend' => null],
+                ['sport' => 'billiards', 'label' => 'Billiard', 'unit' => 'tables', 'day' => 15, 'evening' => null, 'varies' => false, 'weekend' => null],
             ])
             ->where('rates.paddleRental', ['amount' => 100, 'per' => 'day', 'from' => true]));
 });
@@ -67,4 +67,21 @@ it('quotes "from" prices when courts differ, and the hourly paddle rate when the
             ->where('rates.sports.0.evening', 250)
             ->where('rates.sports.0.varies', true)
             ->where('rates.paddleRental', ['amount' => 30, 'per' => 'hour', 'from' => false]));
+});
+
+it('shows weekend rates when they differ from the weekday ones', function () {
+    Resource::factory()->create([
+        'sport' => Sport::Pickleball,
+        'hourly_rate' => 100,
+        'evening_rate' => 150,
+        'weekend_hourly_rate' => 150,
+        'weekend_evening_rate' => 200,
+    ]);
+
+    $this->get(route('home'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('rates.sports.0.day', 100)
+            ->where('rates.sports.0.evening', 150)
+            ->where('rates.sports.0.weekend', ['day' => 150, 'evening' => 200, 'varies' => false]));
 });

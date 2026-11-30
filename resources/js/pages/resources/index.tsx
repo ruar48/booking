@@ -220,6 +220,15 @@ export default function ResourcesIndex({
                             {formatCurrency(row.original.evening_rate)} from 6pm
                         </span>
                     ) : null}
+                    {row.original.weekend_hourly_rate != null ? (
+                        <span className="text-muted-foreground block text-xs font-normal">
+                            Sat–Sun{' '}
+                            {formatCurrency(row.original.weekend_hourly_rate)}
+                            {row.original.weekend_evening_rate != null
+                                ? `, ${formatCurrency(row.original.weekend_evening_rate)} from 6pm`
+                                : null}
+                        </span>
+                    ) : null}
                 </span>
             ),
         },

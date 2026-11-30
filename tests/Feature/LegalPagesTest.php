@@ -272,3 +272,17 @@ it('deletes login history once it is past the retention period', function () {
 
     expect(LoginHistory::query()->count())->toBe(1);
 });
+
+it('lists weekday and weekend rates separately when a court charges both', function () {
+    legalVenueProfile();
+    Resource::factory()->create([
+        'name' => 'Court 9',
+        'hourly_rate' => 100,
+        'evening_rate' => 150,
+        'weekend_hourly_rate' => 150,
+        'weekend_evening_rate' => 200,
+    ]);
+
+    expect(faqQuestions($this->get(route('faq'))->assertOk())['rates']['bullets'])
+        ->toBe(['Court 9: Monday–Friday ₱100/hour, ₱150/hour from 6 PM; Saturday–Sunday ₱150/hour, ₱200/hour from 6 PM']);
+});

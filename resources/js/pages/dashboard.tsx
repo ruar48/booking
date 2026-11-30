@@ -5,6 +5,7 @@ import {
     isAfter,
     isWithinInterval,
     parseISO,
+    isWeekend,
 } from 'date-fns';
 import type { ReactNode } from 'react';
 import {
@@ -539,6 +540,7 @@ function ScheduleItem({ event }: { event: ResourceBooking & { resourceName: stri
 
 function CourtStatusCard({ resource, now }: { resource: Resource; now: Date }) {
     const bookingsToday = resource.bookings?.length ?? 0;
+    const todaysRate = (isWeekend(now) ? resource.weekend_hourly_rate : null) ?? resource.hourly_rate;
     const live = getLiveStatus(resource, now);
     const meta = LIVE_STATUS_META[live];
 
@@ -562,7 +564,7 @@ function CourtStatusCard({ resource, now }: { resource: Resource; now: Date }) {
                     </div>
                     <div>
                         <p className="text-muted-foreground">Rate</p>
-                        <p className="font-medium">{formatCurrency(resource.hourly_rate)}/hr</p>
+                        <p className="font-medium">{formatCurrency(todaysRate)}/hr</p>
                     </div>
                 </div>
                 <Button variant="outline" size="sm" className="mt-3 w-full" asChild>

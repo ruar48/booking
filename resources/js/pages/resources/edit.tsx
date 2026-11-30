@@ -1,6 +1,5 @@
 import { Head, Link, useForm } from '@inertiajs/react';
 import {
-    CircleDollarSign,
     Info,
     Lightbulb,
     MapPin,
@@ -11,6 +10,7 @@ import { FormEvent } from 'react';
 import { FormSection } from '@/components/form-section';
 import InputError from '@/components/input-error';
 import { PageHeader } from '@/components/page-header';
+import { ResourceRateFields } from '@/components/resource-rate-fields';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
@@ -42,6 +42,8 @@ export default function ResourcesEdit({ resource, surfaceTypes = [] }: Props) {
         has_lighting: resource.has_lighting,
         hourly_rate: resource.hourly_rate,
         evening_rate: resource.evening_rate ?? null,
+        weekend_hourly_rate: resource.weekend_hourly_rate ?? null,
+        weekend_evening_rate: resource.weekend_evening_rate ?? null,
         status: resource.status,
         description: resource.description ?? '',
     });
@@ -216,49 +218,13 @@ export default function ResourcesEdit({ resource, surfaceTypes = [] }: Props) {
                     </div>
 
                     <div className="space-y-6">
-                        <FormSection
-                            icon={CircleDollarSign}
-                            tone="emerald"
-                            title="Rate"
-                            contentClassName="grid gap-4 px-5 pb-5 sm:grid-cols-1"
-                        >
-                            <div className="grid gap-2">
-                                <Label htmlFor="hourly_rate">
-                                    Hourly rate until 6pm (₱)
-                                </Label>
-                                <Input
-                                    id="hourly_rate"
-                                    type="number"
-                                    step="0.01"
-                                    min="0"
-                                    value={data.hourly_rate}
-                                    onChange={(e) =>
-                                        setData('hourly_rate', Number(e.target.value))
-                                    }
-                                />
-                                <InputError message={errors.hourly_rate} />
-                            </div>
-                            <div className="grid gap-2">
-                                <Label htmlFor="evening_rate">
-                                    Hourly rate from 6pm (₱)
-                                </Label>
-                                <Input
-                                    id="evening_rate"
-                                    type="number"
-                                    step="0.01"
-                                    min="0"
-                                    placeholder="Same as the day rate"
-                                    value={data.evening_rate ?? ''}
-                                    onChange={(e) =>
-                                        setData(
-                                            'evening_rate',
-                                            e.target.value === '' ? null : Number(e.target.value),
-                                        )
-                                    }
-                                />
-                                <InputError message={errors.evening_rate} />
-                            </div>
-                        </FormSection>
+                        <ResourceRateFields
+                            rates={data}
+                            errors={errors}
+                            onChange={(rates) =>
+                                setData((current) => ({ ...current, ...rates }))
+                            }
+                        />
 
                         <FormSection
                             icon={SlidersHorizontal}

@@ -350,14 +350,17 @@ You can disconnect at any time from the same page.',
      */
     private function ratesAnswer(): array
     {
-        $eveningFrom = Carbon::parse(BookingPricer::EVENING_STARTS)->format('g A');
-
         $rates = Resource::query()
             ->orderBy('resource_number')
-            ->get(['name', 'hourly_rate', 'evening_rate'])
-            ->map(fn (Resource $resource): string => $resource->evening_rate !== null && (float) $resource->evening_rate !== (float) $resource->hourly_rate
-                ? "{$resource->name}: {$this->peso((float) $resource->hourly_rate)}/hour, {$this->peso((float) $resource->evening_rate)}/hour from {$eveningFrom}"
-                : "{$resource->name}: {$this->peso((float) $resource->hourly_rate)}/hour")
+            ->get(['name', 'hourly_rate', 'evening_rate', 'weekend_hourly_rate', 'weekend_evening_rate'])
+            ->map(function (Resource $resource): string {
+                $weekday = $this->hourlyRates($resource->dayRate(), $resource->eveningRate());
+                $weekend = $this->hourlyRates($resource->dayRate(weekend: true), $resource->eveningRate(weekend: true));
+
+                return $weekday === $weekend
+                    ? "{$resource->name}: {$weekday}"
+                    : "{$resource->name}: Monday–Friday {$weekday}; Saturday–Sunday {$weekend}";
+            })
             ->values()
             ->all();
 
@@ -369,6 +372,17 @@ You can disconnect at any time from the same page.',
             'answer' => 'Rates are per hour and shown on the schedule before you book. A booking that crosses into the evening is charged at each rate for the time in it.',
             'bullets' => $rates,
         ];
+    }
+
+    private function hourlyRates(float $day, float $evening): string
+    {
+        if ($day === $evening) {
+            return "{$this->peso($day)}/hour";
+        }
+
+        $eveningFrom = Carbon::parse(BookingPricer::EVENING_STARTS)->format('g A');
+
+        return "{$this->peso($day)}/hour, {$this->peso($evening)}/hour from {$eveningFrom}";
     }
 
     private function feeAnswer(): string

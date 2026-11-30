@@ -11,7 +11,7 @@ use App\Services\ResourceBookingService;
 use Illuminate\Support\Carbon;
 
 /**
- * Creates one booking, pricing it from the resource's day/evening rates.
+ * Creates one booking, pricing it from the resource's day, evening and weekend rates.
  *
  * Pricing lives here rather than in the controller so every entry point —
  * self-service, bulk and walk-in — charges identically.

@@ -135,13 +135,14 @@ class HomePageService
 
     /**
      * The rates card: each sport's hourly rate before and after the evening
-     * rate starts, and the cheapest paddle rental. When a sport's courts don't
+     * rate starts, its weekend rates when they differ, and the cheapest paddle
+     * rental. When a sport's courts don't
      * all charge the same, the lowest rate is shown as a "from" price.
      *
      * @param  Collection<int, \App\Models\Resource>  $courts
      * @return array{
      *     eveningFrom: string,
-     *     sports: list<array{sport: string, label: string, unit: string, day: float, evening: float|null, varies: bool}>,
+     *     sports: list<array{sport: string, label: string, unit: string, day: float, evening: float|null, varies: bool, weekend: array{day: float, evening: float|null, varies: bool}|null}>,
      *     paddleRental: array{amount: float, per: string, from: bool}|null,
      * }
      */
@@ -158,17 +159,15 @@ class HomePageService
                 continue;
             }
 
-            $day = $bookable->map(fn (Resource $court): float => (float) $court->hourly_rate);
-            // No evening rate means the day rate applies all day.
-            $evening = $bookable->map(fn (Resource $court): float => (float) ($court->evening_rate ?? $court->hourly_rate));
+            $weekday = $this->sportRates($bookable, weekend: false);
+            $weekend = $this->sportRates($bookable, weekend: true);
 
             $sports[] = [
                 'sport' => $sport->value,
                 'label' => $sport->label(),
                 'unit' => $sport->unitNoun(),
-                'day' => $day->min(),
-                'evening' => $evening->all() === $day->all() ? null : $evening->min(),
-                'varies' => $day->unique()->count() > 1 || $evening->unique()->count() > 1,
+                ...$weekday,
+                'weekend' => $weekend === $weekday ? null : $weekend,
             ];
         }
 
@@ -191,6 +190,23 @@ class HomePageService
                 ...$cheapest,
                 'from' => $paddles->unique()->count() > 1,
             ],
+        ];
+    }
+
+    /**
+     * @param  Collection<int, \App\Models\Resource>  $courts
+     * @return array{day: float, evening: float|null, varies: bool}
+     */
+    private function sportRates(Collection $courts, bool $weekend): array
+    {
+        $day = $courts->map(fn (Resource $court): float => $court->dayRate($weekend));
+        // No evening rate means the day rate applies all day.
+        $evening = $courts->map(fn (Resource $court): float => $court->eveningRate($weekend));
+
+        return [
+            'day' => $day->min(),
+            'evening' => $evening->all() === $day->all() ? null : $evening->min(),
+            'varies' => $day->unique()->count() > 1 || $evening->unique()->count() > 1,
         ];
     }
 

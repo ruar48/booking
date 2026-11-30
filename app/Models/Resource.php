@@ -24,6 +24,8 @@ use Illuminate\Support\Carbon;
  * @property bool $has_lighting
  * @property string $hourly_rate
  * @property string|null $evening_rate Charged from BookingPricer::EVENING_STARTS; null means hourly_rate all day.
+ * @property string|null $weekend_hourly_rate Charged on Saturday and Sunday; null means the weekday rates all week.
+ * @property string|null $weekend_evening_rate Weekend evenings; null means weekend_hourly_rate all day.
  * @property ResourceStatus $status
  * @property array|null $photos
  * @property string|null $description
@@ -41,6 +43,8 @@ use Illuminate\Support\Carbon;
     'has_lighting',
     'hourly_rate',
     'evening_rate',
+    'weekend_hourly_rate',
+    'weekend_evening_rate',
     'status',
     'photos',
     'description',
@@ -58,10 +62,28 @@ class Resource extends Model
             'has_lighting' => 'boolean',
             'hourly_rate' => 'decimal:2',
             'evening_rate' => 'decimal:2',
+            'weekend_hourly_rate' => 'decimal:2',
+            'weekend_evening_rate' => 'decimal:2',
             'status' => ResourceStatus::class,
             'photos' => 'array',
             'metadata' => 'array',
         ];
+    }
+
+    /** Hourly rate before BookingPricer::EVENING_STARTS. */
+    public function dayRate(bool $weekend = false): float
+    {
+        return $weekend && $this->weekend_hourly_rate !== null
+            ? (float) $this->weekend_hourly_rate
+            : (float) $this->hourly_rate;
+    }
+
+    /** Hourly rate from BookingPricer::EVENING_STARTS: the day rate unless an evening rate is set. */
+    public function eveningRate(bool $weekend = false): float
+    {
+        return $weekend && $this->weekend_hourly_rate !== null
+            ? (float) ($this->weekend_evening_rate ?? $this->weekend_hourly_rate)
+            : (float) ($this->evening_rate ?? $this->hourly_rate);
     }
 
     public function bookings(): HasMany

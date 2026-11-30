@@ -36,3 +36,32 @@ it('uses the day rate all day when there is no evening rate', function () {
 
     expect(priceAt($this->pricer, $court, '19:00', '21:00'))->toBe(300.0);
 });
+
+it('charges weekend rates on Saturday and Sunday only', function (string $date, float $day, float $evening, float $straddling) {
+    $court = Resource::factory()->make([
+        'hourly_rate' => 100,
+        'evening_rate' => 150,
+        'weekend_hourly_rate' => 150,
+        'weekend_evening_rate' => 200,
+    ]);
+    $price = fn (string $from, string $to): float => $this->pricer->price($court, Carbon::parse("{$date} {$from}"), Carbon::parse("{$date} {$to}"));
+
+    expect($price('09:00', '10:00'))->toBe($day)
+        ->and($price('18:00', '19:00'))->toBe($evening)
+        ->and($price('17:00', '19:00'))->toBe($straddling);
+})->with([
+    'Monday' => ['2026-10-05', 100.0, 150.0, 250.0],
+    'Friday' => ['2026-10-09', 100.0, 150.0, 250.0],
+    'Saturday' => ['2026-10-10', 150.0, 200.0, 350.0],
+    'Sunday' => ['2026-10-11', 150.0, 200.0, 350.0],
+]);
+
+it('keeps the weekday rates on weekends when no weekend rate is set', function () {
+    expect($this->pricer->price($this->court, Carbon::parse('2026-10-10 17:00'), Carbon::parse('2026-10-10 19:00')))->toBe(450.0);
+});
+
+it('uses the weekend day rate all day when there is no weekend evening rate', function () {
+    $court = Resource::factory()->make(['hourly_rate' => 100, 'evening_rate' => 150, 'weekend_hourly_rate' => 180]);
+
+    expect($this->pricer->price($court, Carbon::parse('2026-10-10 17:00'), Carbon::parse('2026-10-10 19:00')))->toBe(360.0);
+});
