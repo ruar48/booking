@@ -99,7 +99,7 @@ class OpenPlayRegistrationService
      *
      * @throws RuntimeException If registration is refused (rolls back the new account).
      */
-    public function registerWalkIn(OpenPlaySession $event, string $name, string $phone, bool $markPaid, int $createdBy, SkillLevel $level = SkillLevel::Beginner): OpenPlayRegistration
+    public function registerWalkIn(OpenPlaySession $event, string $name, ?string $phone, bool $markPaid, int $createdBy, SkillLevel $level = SkillLevel::Beginner): OpenPlayRegistration
     {
         return DB::transaction(function () use ($event, $name, $phone, $markPaid, $createdBy, $level): OpenPlayRegistration {
             $user = $this->createWalkInCustomer->create($name, $phone, $level);

@@ -53,12 +53,34 @@ it('leaves the walk-in unpaid when not marked paid', function () {
     expect(OpenPlayRegistration::query()->sole()->payment_status)->toBe(PaymentStatus::Unpaid);
 });
 
-it('requires a name and phone', function () {
+it('registers a walk-in without a phone number', function (array $phone) {
+    $session = OpenPlaySession::factory()->create(['price_per_player' => 20, 'max_players' => 32]);
+
+    foreach (['Juan', 'Maria'] as $name) {
+        $this->actingAs(walkInStaff())
+            ->post(route('open-play.registrations.walk-in', $session), ['name' => $name, ...$phone])
+            ->assertSessionHasNoErrors();
+
+        $user = User::query()->where('name', $name)->sole();
+
+        expect($user->phone)->toBeNull()
+            ->and(Player::query()->where('user_id', $user->id)->sole()->phone)->toBeNull();
+    }
+
+    expect(OpenPlayRegistration::query()->count())->toBe(2);
+})->with([
+    'left out' => [[]],
+    'blank' => [['phone' => '']],
+    'only separators' => [['phone' => '- -']],
+]);
+
+it('requires a name', function () {
     $session = OpenPlaySession::factory()->create();
 
     $this->actingAs(walkInStaff())
         ->post(route('open-play.registrations.walk-in', $session), [])
-        ->assertSessionHasErrors(['name', 'phone']);
+        ->assertSessionHasErrors('name')
+        ->assertSessionDoesntHaveErrors('phone');
 
     expect(OpenPlayRegistration::query()->count())->toBe(0);
 });

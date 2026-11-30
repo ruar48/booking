@@ -24,7 +24,7 @@ class StoreOpenPlayWalkInRequest extends FormRequest
     {
         return [
             'name' => ['required', 'string', 'max:255'],
-            'phone' => ['required', 'string', 'max:50'],
+            'phone' => ['nullable', 'string', 'max:50'],
             'mark_paid' => ['sometimes', 'boolean'],
             'skill_level' => ['sometimes', new Enum(SkillLevel::class)],
         ];

@@ -11,11 +11,11 @@ use Illuminate\Support\Str;
 class CreateWalkInCustomer
 {
     /**
-     * Create a real user account for a walk-in customer (name + phone, no email).
+     * Create a real user account for a walk-in customer (name, phone if given, no email).
      */
-    public function create(string $name, string $phone, SkillLevel $level = SkillLevel::Beginner): User
+    public function create(string $name, ?string $phone, SkillLevel $level = SkillLevel::Beginner): User
     {
-        $phone = trim(preg_replace('/[\s\-]+/', '', $phone) ?? $phone);
+        $phone = preg_replace('/[\s\-]+/', '', (string) $phone) ?: null;
 
         $user = User::create([
             'name' => $name,

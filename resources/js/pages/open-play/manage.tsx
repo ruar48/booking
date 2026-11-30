@@ -701,7 +701,7 @@ export default function OpenPlayManage({ session, stack }: Props) {
                                 <div>
                                     <p className="text-sm font-medium">Walk-in</p>
                                     <p className="text-muted-foreground text-sm">
-                                        No account yet? Add them with a name and phone number.
+                                        No account yet? Add them with their name. The phone number is optional.
                                     </p>
                                 </div>
                                 <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
@@ -715,7 +715,7 @@ export default function OpenPlayManage({ session, stack }: Props) {
                                         />
                                     </div>
                                     <div className="grid min-w-0 flex-1 gap-1">
-                                        <Label htmlFor="walk_in_phone">Phone</Label>
+                                        <Label htmlFor="walk_in_phone">Phone (optional)</Label>
                                         <Input
                                             id="walk_in_phone"
                                             type="tel"
@@ -746,7 +746,7 @@ export default function OpenPlayManage({ session, stack }: Props) {
                                         type="submit"
                                         variant="outline"
                                         className="shrink-0"
-                                        disabled={!walkInName.trim() || !walkInPhone.trim() || walkInProcessing}
+                                        disabled={!walkInName.trim() || walkInProcessing}
                                     >
                                         <UserPlus className="size-4" />
                                         {walkInProcessing ? 'Adding…' : 'Add walk-in'}
