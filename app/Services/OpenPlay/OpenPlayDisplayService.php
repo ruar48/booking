@@ -200,6 +200,7 @@ class OpenPlayDisplayService
             'avatar' => $player['avatar'],
             'level' => $player['skillLevel'],
             'team' => $player['team'],
+            'partnerId' => $player['partnerId'],
             'waitingSince' => $player['waitingSince'],
             'gamesPlayed' => $player['gamesPlayed'],
         ];

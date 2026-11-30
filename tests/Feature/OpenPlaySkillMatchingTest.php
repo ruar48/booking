@@ -394,6 +394,231 @@ it('swaps a called player and gives the one swapped out their place back', funct
         ->and($session->stackGames()->where('status', MatchStatus::InProgress)->count())->toBe(1);
 });
 
+it('keeps the teams staff choose, and balances only the players left over', function () {
+    OpenPlayMatchingSettings::save(['auto_assign' => false]);
+    $session = skillSession();
+    $players = skillStack($session, 'IIBB');
+    $court = $session->resources()->sole();
+    $entryIds = $session->stackEntries()->pluck('id', 'player_id');
+    [$i1, $i2, $b1, $b2] = array_map(fn (int $player): int => $entryIds[$player], $players);
+    $assign = fn (array $teams) => $this->actingAs(skillStaff())->post(route('open-play.courts.assign', [$session, $court]), [
+        'entry_ids' => [$i1, $i2, $b1, $b2],
+        'override' => true,
+        'teams' => $teams,
+    ]);
+    $team = fn (int $number): array => $session->stackGames()->where('status', MatchStatus::InProgress)->sole()
+        ->players()->where('team', $number)->orderBy('player_id')->pluck('player_id')->all();
+
+    // Balancing would never pair the two Intermediates.
+    $assign([$i1 => 2, $i2 => 2]);
+    expect($team(1))->toBe([$players[2], $players[3]])
+        ->and($team(2))->toBe([$players[0], $players[1]]);
+
+    // Changing partners on a court already in play.
+    $assign([$i1 => 1, $b2 => 1, $i2 => 2, $b1 => 2]);
+    expect($team(1))->toBe([$players[0], $players[3]])
+        ->and($team(2))->toBe([$players[1], $players[2]]);
+
+    // Three on one team is refused, and the game goes on.
+    $assign([$i1 => 1, $i2 => 1, $b1 => 1]);
+    expect($team(1))->toBe([$players[0], $players[3]]);
+
+    $assign([$i1 => 3])->assertSessionHasErrors('teams.'.$i1);
+});
+
+it('holds chosen teams to the team gap unless overridden', function () {
+    OpenPlayMatchingSettings::save(['auto_assign' => false, 'mix_intermediate_beginner' => true, 'max_team_gap' => 0]);
+    $session = skillSession();
+    skillStack($session, 'IIBB');
+    $court = $session->resources()->sole();
+    $ids = $session->stackEntries()->orderBy('position')->pluck('id')->all();
+    $assign = fn (bool $override) => $this->actingAs(skillStaff())->post(route('open-play.courts.assign', [$session, $court]), [
+        'entry_ids' => $ids,
+        'override' => $override,
+        'teams' => [$ids[0] => 1, $ids[1] => 1],
+    ]);
+
+    $assign(false);
+    expect(skillOnCourt($session))->toBe('');
+
+    $assign(true);
+    expect(skillOnCourt($session))->toBe('BBII');
+});
+
+/** Locks two players in as partners. */
+function skillLock(OpenPlaySession $session, int $one, int $two): void
+{
+    $entry = fn (int $player) => $session->stackEntries()->where('player_id', $player)->sole();
+
+    app(OpenPlayStackService::class)->lockPartners($session, $entry($one), $entry($two)->id);
+}
+
+/** The player ids on each team of the game being played. */
+function skillTeams(OpenPlaySession $session): array
+{
+    $game = $session->stackGames()->where('status', MatchStatus::InProgress)->sole();
+
+    return array_map(
+        fn (int $team): array => $game->players()->where('team', $team)->orderBy('player_id')->pluck('player_id')->all(),
+        [1, 2],
+    );
+}
+
+it('calls locked-in partners together, on the same team, game after game', function () {
+    OpenPlayMatchingSettings::save(['auto_assign' => false]);
+    $session = skillSession();
+    $players = skillStack($session, 'BBBB');
+    $court = $session->resources()->sole();
+    $service = app(OpenPlayStackService::class);
+    skillLock($session, $players[0], $players[3]);
+
+    for ($game = 0; $game < 3; $game++) {
+        $service->callNext($session, $court);
+        expect(skillTeams($session))->toContain([$players[0], $players[3]]);
+
+        $service->finishGame($session, $court);
+        OpenPlayStackEntry::query()->update(['rests_through_game' => null]);
+    }
+});
+
+it('puts locked-in partners at the later of their two places', function () {
+    OpenPlayMatchingSettings::save(['auto_assign' => false]);
+    $session = skillSession();
+    $players = skillStack($session, 'BBBBBB');
+    $service = app(OpenPlayStackService::class);
+    skillLock($session, $players[0], $players[4]);
+
+    $waiting = collect($service->board($session)['waiting'])->pluck('playerId')->all();
+    expect($waiting)->toBe([$players[1], $players[2], $players[3], $players[0], $players[4], $players[5]]);
+
+    // The three ahead of the pair keep their place, so the last one joins them.
+    $court = $session->resources()->sole();
+    $called = fn (): array => collect(skillTeams($session))->flatten()->sort()->values()->all();
+    $service->callNext($session, $court);
+    expect($called())->toBe([$players[1], $players[2], $players[3], $players[5]]);
+
+    $service->finishGame($session, $court);
+    OpenPlayStackEntry::query()->update(['rests_through_game' => null]);
+    $service->callNext($session, $court);
+    expect($called())->toContain($players[0], $players[4]);
+});
+
+it('never calls one locked-in partner without the other', function () {
+    $session = skillSession();
+    $players = skillStack($session, 'BBB');
+    skillLock($session, $players[0], $players[1]);
+    $session->stackEntries()->where('player_id', $players[1])->update(['rests_through_game' => 99]);
+    skillStack($session, 'BB');
+
+    expect(skillOnCourt($session))->toBe('');
+
+    $resting = collect(app(OpenPlayStackService::class)->board($session)['waiting'])->where('resting', true)->pluck('playerId');
+    expect($resting->sort()->values()->all())->toBe([$players[0], $players[1]]);
+});
+
+it('puts two locked-in pairs against each other, and mixes levels within the rules', function () {
+    OpenPlayMatchingSettings::save(['auto_assign' => false, 'mix_intermediate_beginner' => true]);
+    $session = skillSession();
+    $players = skillStack($session, 'IBIB');
+    skillLock($session, $players[0], $players[2]);
+    $service = app(OpenPlayStackService::class);
+
+    // Two Intermediates on one team against two Beginners is too uneven.
+    expect($service->board($session)['nextUp'])->toBe([]);
+
+    $service->unlockPartners($session, $session->stackEntries()->where('player_id', $players[0])->sole());
+    skillLock($session, $players[0], $players[1]);
+    skillLock($session, $players[2], $players[3]);
+    $service->callNext($session, $session->resources()->sole());
+
+    expect(skillTeams($session))->toContain([$players[0], $players[1]])
+        ->toContain([$players[2], $players[3]]);
+});
+
+it('unlocks partners when one sits out or the session ends', function () {
+    $session = skillSession();
+    $players = skillStack($session, 'BBI');
+    $service = app(OpenPlayStackService::class);
+
+    skillLock($session, $players[0], $players[1]);
+    $service->sitOut($session, $session->stackEntries()->where('player_id', $players[0])->sole());
+    expect($session->stackEntries()->whereNotNull('partner_entry_id')->count())->toBe(0);
+
+    skillLock($session, $players[1], $players[2]);
+    $session->update(['board_status' => OpenPlayBoardStatus::Live]);
+    $service->endBoard($session, callOff: true);
+    expect($session->stackEntries()->whereNotNull('partner_entry_id')->count())->toBe(0);
+});
+
+it('refuses partners who can never play together, are taken, or are not waiting', function () {
+    OpenPlayMatchingSettings::save(['auto_assign' => false]);
+    $session = skillSession();
+    skillStack($session, 'ABII');
+    [$a, $b, $i1, $i2] = $session->stackEntries()->orderBy('position')->get()->all();
+    $lock = fn (OpenPlayStackEntry $one, int $two) => $this->actingAs(skillStaff())
+        ->put(route('open-play.stack.partner.lock', [$session, $one]), ['partner_entry_id' => $two]);
+    $locked = fn (): int => $session->stackEntries()->whereNotNull('partner_entry_id')->count();
+
+    $lock($a, $b->id);
+    $lock($a, $a->id);
+    expect($locked())->toBe(0);
+
+    $lock($a, $i1->id);
+    $lock($i2, $i1->id);
+    expect($locked())->toBe(2);
+
+    $other = skillSession();
+    skillStack($other, 'B');
+    $lock($b, $other->stackEntries()->sole()->id)->assertSessionHasErrors('partner_entry_id');
+
+    $this->delete(route('open-play.stack.partner.unlock', [$session, $i1]));
+    expect($locked())->toBe(0);
+
+    $i2->update(['status' => OpenPlayStackStatus::SittingOut]);
+    $lock($i1, $i2->id);
+    expect($locked())->toBe(0);
+});
+
+it('keeps locked-in partners together when staff pick the players', function () {
+    OpenPlayMatchingSettings::save(['auto_assign' => false]);
+    $session = skillSession();
+    $players = skillStack($session, 'BBBBB');
+    $court = $session->resources()->sole();
+    $ids = $session->stackEntries()->orderBy('position')->pluck('id')->all();
+    skillLock($session, $players[0], $players[1]);
+    $assign = fn (array $entries, array $teams = []) => $this->actingAs(skillStaff())
+        ->post(route('open-play.courts.assign', [$session, $court]), ['entry_ids' => $entries, 'override' => true, 'teams' => $teams]);
+
+    $assign([$ids[0], $ids[2], $ids[3], $ids[4]]);
+    $assign([$ids[0], $ids[1], $ids[2], $ids[3]], [$ids[0] => 1, $ids[1] => 2]);
+    expect(skillOnCourt($session))->toBe('');
+
+    $assign([$ids[0], $ids[1], $ids[2], $ids[3]], [$ids[0] => 2]);
+    expect(skillTeams($session))->toBe([[$players[2], $players[3]], [$players[0], $players[1]]]);
+});
+
+it('only lets staff lock partners in, and only for doubles', function () {
+    OpenPlayMatchingSettings::save(['auto_assign' => false]);
+    $session = skillSession();
+    skillStack($session, 'BB');
+    [$one, $two] = $session->stackEntries()->get()->all();
+    $member = User::factory()->create(['email_verified_at' => now()]);
+    $member->assignRole(RoleEnum::Player->value);
+
+    $this->actingAs($member)->put(route('open-play.stack.partner.lock', [$session, $one]), ['partner_entry_id' => $two->id]);
+    expect($one->refresh()->partner_entry_id)->toBeNull();
+
+    skillLock($session, $one->player_id, $two->player_id);
+    $this->actingAs($member)->delete(route('open-play.stack.partner.unlock', [$session, $one]));
+    expect($one->refresh()->partner_entry_id)->toBe($two->id);
+
+    $singles = skillSession(attributes: ['team_size' => TeamSize::Singles]);
+    skillStack($singles, 'BB');
+    [$one, $two] = $singles->stackEntries()->get()->all();
+    $this->actingAs(skillStaff())->put(route('open-play.stack.partner.lock', [$singles, $one]), ['partner_entry_id' => $two->id]);
+    expect($one->refresh()->partner_entry_id)->toBeNull();
+});
+
 it('honours the switches for manual assignment and overrides', function () {
     OpenPlayMatchingSettings::save(['auto_assign' => false, 'allow_override' => false]);
     $session = skillSession();

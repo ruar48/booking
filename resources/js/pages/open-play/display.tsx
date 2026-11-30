@@ -1,5 +1,5 @@
 import { Head, Link, router, usePoll } from '@inertiajs/react';
-import { Layers, QrCode as QrCodeIcon } from 'lucide-react';
+import { Layers } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 
@@ -11,11 +11,11 @@ import {
     GameLogIcon,
     LeaderboardPanel,
     LevelFilter,
+    PanelScroll,
     Pill,
     QueueList,
     Toggle,
 } from '@/components/open-play-display';
-import { QrCode } from '@/components/qr-code';
 import { useNow } from '@/hooks/use-now';
 import { useOpenPlayAnnouncements } from '@/hooks/use-open-play-announcements';
 import { useOpenPlayDisplayChannel } from '@/hooks/use-open-play-display-channel';
@@ -23,7 +23,6 @@ import { brand } from '@/lib/brand';
 import { formatDateTime } from '@/lib/format';
 import { skillLevelLabels } from '@/lib/skill-level';
 import type { SkillLevel } from '@/lib/skill-level';
-import { cn } from '@/lib/utils';
 import { display as displayRoute } from '@/routes/open-play';
 import type { OpenPlayBoardStatus, OpenPlayDisplay, PaddleGame, Paginated } from '@/types/booking';
 
@@ -42,7 +41,6 @@ const refresh = () => router.reload({ only: ['display'] });
 export default function OpenPlayDisplayPage({ level: initialLevel, display, history }: Props) {
     const [level, setLevel] = useState<SkillLevel | null>(initialLevel);
     const [online, setOnline] = useState(true);
-    const [showQr, setShowQr] = useState(false);
 
     usePoll(POLL_MS, { only: ['display'] });
     useOpenPlayDisplayChannel(refresh);
@@ -95,35 +93,24 @@ export default function OpenPlayDisplayPage({ level: initialLevel, display, hist
                 <meta name="robots" content="noindex" />
             </Head>
 
-            <div className="mx-auto flex max-w-[2400px] flex-col gap-4 p-3 sm:p-5 2xl:gap-6 2xl:p-8">
-                <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+            <div className="mx-auto flex max-w-[2400px] flex-col gap-4 p-3 pt-8 sm:p-5 sm:pt-12 2xl:gap-6 2xl:p-8 2xl:pt-16">
+                <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 2xl:flex-nowrap">
                     <div className="flex min-w-0 items-center gap-3">
                         <img src={brand.logo} alt="" className="size-12 shrink-0 object-contain 2xl:size-20" />
                         <div className="min-w-0">
-                            <h1 className="text-xl font-extrabold sm:text-2xl 2xl:text-5xl">Pickleball Open Play</h1>
+                            <h1 className="text-xl font-extrabold sm:text-3xl 2xl:text-4xl min-[112.5rem]:pb-2 min-[112.5rem]:text-6xl">{brand.name}</h1>
+                            <p className="text-sm font-bold text-brand-court sm:text-base 2xl:text-2xl">Pickleball Open Play</p>
                             <p className="truncate text-sm text-slate-600 2xl:text-xl">
-                                {session ? session.title : brand.name}
-                                {' · '}
+                                {session && `${session.title} · `}
                                 {level ? skillLevelLabels[level] : 'All levels'}
                             </p>
                         </div>
                     </div>
-                    <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-3 2xl:shrink-0">
                         <LiveStatus status={session?.status ?? null} online={online} />
                         <DisplayClock />
-                        <button
-                            type="button"
-                            onClick={() => setShowQr(!showQr)}
-                            aria-expanded={showQr}
-                            className="flex items-center gap-1.5 rounded-full bg-slate-200 px-3 py-2 text-sm font-semibold hover:bg-slate-300 2xl:hidden"
-                        >
-                            <QrCodeIcon className="size-4" />
-                            Share
-                        </button>
                     </div>
                 </header>
-
-                {showQr && <DisplayQr className="2xl:hidden" />}
 
                 <LevelFilter level={level} onChange={chooseLevel} />
 
@@ -160,7 +147,7 @@ export default function OpenPlayDisplayPage({ level: initialLevel, display, hist
                                 )}
                             </div>
 
-                            <div className="grid content-start gap-4 lg:col-span-4 lg:row-span-2 lg:row-start-1 2xl:gap-6">
+                            <div className="grid lg:col-span-4 lg:row-span-2 lg:row-start-1">
                                 <DisplayPanel
                                     title="Live paddle queue"
                                     icon={<Layers className="size-5 text-brand-court 2xl:size-7" />}
@@ -175,10 +162,9 @@ export default function OpenPlayDisplayPage({ level: initialLevel, display, hist
                                     )}
                                     <QueueList queue={queue} level={level} />
                                 </DisplayPanel>
-                                <DisplayQr className="hidden 2xl:flex" />
                             </div>
 
-                            <div className="grid content-start gap-4 lg:col-span-8 lg:col-start-5 xl:grid-cols-2 2xl:gap-6">
+                            <div className="grid content-start gap-4 lg:col-span-8 lg:col-start-5 xl:grid-cols-2 xl:content-stretch 2xl:gap-6">
                                 {results}
                             </div>
                         </div>
@@ -231,14 +217,14 @@ function MatchLogPanel({
                 )
             }
         >
-            <div className="max-h-[32rem] overflow-y-auto">
+            <PanelScroll>
                 {/* Past matches come from the server already on the chosen level. */}
                 {view === 'session' ? (
                     <GameLog games={games} level={level} />
                 ) : (
                     <GameLog games={history.data} level={null} />
                 )}
-            </div>
+            </PanelScroll>
             {view === 'past' && history.last_page > 1 && (
                 <div className="mt-3 flex items-center justify-between text-sm 2xl:text-lg">
                     <PageLink href={history.prev_page_url}>Newer</PageLink>
@@ -309,22 +295,6 @@ function DisplayClock() {
             <p className="text-xs text-slate-500 2xl:text-lg">
                 {date.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })}
             </p>
-        </div>
-    );
-}
-
-/** Always the bare link, whatever level this screen is on. */
-function DisplayQr({ className }: { className?: string }) {
-    const path = displayRoute().url;
-    const url = typeof window === 'undefined' ? path : `${window.location.origin}${path}`;
-
-    return (
-        <div className={cn('flex items-center gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm', className)}>
-            <QrCode value={url} size={120} className="shrink-0" />
-            <div className="min-w-0">
-                <p className="font-bold 2xl:text-xl">Follow along on your phone</p>
-                <p className="text-sm break-all text-slate-600">{url}</p>
-            </div>
         </div>
     );
 }

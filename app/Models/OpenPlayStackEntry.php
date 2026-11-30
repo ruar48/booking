@@ -23,6 +23,7 @@ use Illuminate\Support\Carbon;
  * @property int $games_played
  * @property int $games_credit
  * @property int|null $rests_through_game
+ * @property int|null $partner_entry_id Locked-in partner, who points back.
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -37,6 +38,7 @@ use Illuminate\Support\Carbon;
     'games_played',
     'games_credit',
     'rests_through_game',
+    'partner_entry_id',
 ])]
 class OpenPlayStackEntry extends Model
 {
