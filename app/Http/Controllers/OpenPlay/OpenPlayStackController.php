@@ -10,6 +10,7 @@ use App\Http\Requests\OpenPlay\LockPartnersRequest;
 use App\Http\Requests\OpenPlay\PaddleLiveScoreRequest;
 use App\Http\Requests\OpenPlay\PaddleResultRequest;
 use App\Http\Requests\OpenPlay\StackOpenPlayPlayerRequest;
+use App\Http\Requests\OpenPlay\UpdatePlayerLevelRequest;
 use App\Models\OpenPlayMatch;
 use App\Models\OpenPlaySession;
 use App\Models\OpenPlayStackEntry;
@@ -85,6 +86,14 @@ class OpenPlayStackController extends Controller
         return $this->attempt(
             fn () => $this->stackService->unlockPartners($open_play, $stackEntry),
             __('Partners unlocked.'),
+        );
+    }
+
+    public function updateLevel(UpdatePlayerLevelRequest $request, OpenPlaySession $open_play, Player $player): RedirectResponse
+    {
+        return $this->attempt(
+            fn () => $this->stackService->changeLevel($open_play, $player, $request->skillLevel()),
+            __('Level changed to :level.', ['level' => $request->skillLevel()->label()]),
         );
     }
 

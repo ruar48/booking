@@ -1045,6 +1045,81 @@ it('ends the session only once games are finished or called off, and keeps the r
         ->has('display.leaderboards.session', 4));
 });
 
+it('lets staff correct a level, in line or sitting out, and calls the group it completes', function () {
+    $session = skillSession();
+    [$wrong] = skillStack($session, 'BIII');
+    expect(skillOnCourt($session))->toBe('');
+
+    $this->actingAs(skillStaff())
+        ->patch(route('open-play.players.level.update', [$session, $wrong]), ['skill_level' => 'intermediate'])
+        ->assertSessionHasNoErrors();
+
+    expect(Player::query()->find($wrong)->experience_level)->toBe('intermediate')
+        ->and(skillOnCourt($session))->toBe('IIII');
+
+    $entry = $session->stackEntries()->where('player_id', $wrong)->sole();
+    app(OpenPlayStackService::class)->sitOut($session, $entry);
+
+    $this->patch(route('open-play.players.level.update', [$session, $wrong]), ['skill_level' => 'advanced']);
+
+    expect(Player::query()->find($wrong)->experience_level)->toBe('advanced')
+        ->and($entry->fresh()->status)->toBe(OpenPlayStackStatus::SittingOut);
+});
+
+it('changes the level of a registered player who has not stacked yet', function () {
+    $session = skillSession();
+    $player = Player::factory()->create(['experience_level' => 'beginner']);
+    OpenPlayRegistration::query()->create([
+        'open_play_session_id' => $session->id,
+        'player_id' => $player->id,
+        'payment_status' => PaymentStatus::Paid,
+        'amount' => 0,
+    ]);
+
+    $this->actingAs(skillStaff())
+        ->patch(route('open-play.players.level.update', [$session, $player]), ['skill_level' => 'intermediate']);
+
+    expect($player->fresh()->experience_level)->toBe('intermediate');
+});
+
+it('keeps a professional a professional, and unlocks partners who can no longer play together', function () {
+    $session = skillSession();
+    [$pro, $one, $two] = skillStack($session, 'PBI');
+    $entries = $session->stackEntries()->get()->keyBy('player_id');
+    app(OpenPlayStackService::class)->lockPartners($session, $entries[$one], $entries[$two]->id);
+    $this->actingAs(skillStaff());
+
+    $this->patch(route('open-play.players.level.update', [$session, $pro]), ['skill_level' => 'advanced']);
+    expect(Player::query()->find($pro)->experience_level)->toBe('professional');
+
+    $this->patch(route('open-play.players.level.update', [$session, $two]), ['skill_level' => 'beginner']);
+    expect($entries[$one]->fresh()->partner_entry_id)->toBe($entries[$two]->id);
+
+    $this->patch(route('open-play.players.level.update', [$session, $two]), ['skill_level' => 'advanced']);
+    expect($entries[$one]->fresh()->partner_entry_id)->toBeNull()
+        ->and($entries[$two]->fresh()->partner_entry_id)->toBeNull();
+});
+
+it('refuses level changes by players, for strangers, and to unknown levels', function () {
+    $session = skillSession();
+    [$player] = skillStack($session, 'B');
+    $stranger = Player::factory()->create(['experience_level' => 'beginner']);
+    $own = Player::query()->find($player)->user;
+    $own->assignRole(RoleEnum::Player->value);
+
+    $this->actingAs($own)
+        ->patch(route('open-play.players.level.update', [$session, $player]), ['skill_level' => 'advanced'])
+        ->assertRedirect(route('bookings.index'));
+
+    $this->actingAs(skillStaff());
+    $this->patch(route('open-play.players.level.update', [$session, $stranger]), ['skill_level' => 'advanced']);
+    $this->patch(route('open-play.players.level.update', [$session, $player]), ['skill_level' => 'expert'])
+        ->assertSessionHasErrors('skill_level');
+
+    expect(Player::query()->find($player)->experience_level)->toBe('beginner')
+        ->and($stranger->fresh()->experience_level)->toBe('beginner');
+});
+
 it('keeps starting and ending to staff', function () {
     $session = skillSession();
     $member = User::factory()->create(['email_verified_at' => now()]);

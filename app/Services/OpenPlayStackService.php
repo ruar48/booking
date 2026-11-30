@@ -250,6 +250,40 @@ class OpenPlayStackService
     }
 
     /**
+     * Correct the level a player said they play at. It is their profile's
+     * level, so it holds for later sessions too; games already called keep the
+     * levels they were called with.
+     *
+     * @throws OpenPlayStackException
+     */
+    public function changeLevel(OpenPlaySession $session, Player $player, SkillLevel $level): void
+    {
+        $this->assertPaddleStacking($session);
+
+        $this->locked($session, function () use ($session, $player, $level): void {
+            $entry = $session->stackEntries()->where('player_id', $player->id)->first();
+
+            if ($entry === null && ! $this->registeredPlayerIds($session)->contains($player->id)) {
+                throw new OpenPlayStackException(__('Register this player for the session first.'));
+            }
+
+            // A professional already plays as Advanced: keep their own level.
+            if ($player->refresh()->skillLevel() === $level) {
+                return;
+            }
+
+            $player->update(['experience_level' => $level->value]);
+
+            if ($entry !== null) {
+                $this->unlockIfNoLongerCompatible($session, $entry);
+            }
+
+            // The new level may be what a waiting group was short of.
+            $this->fillCourts($session);
+        });
+    }
+
+    /**
      * The game on a court has ended: its result is recorded (with no score,
      * as a game with no winner), its players go to the back of the line in
      * the order they came on, and the next group is called.
@@ -986,6 +1020,17 @@ class OpenPlayStackService
             ->whereNotNull('partner_entry_id')
             ->where(fn ($query) => $query->whereKey($entry->id)->orWhere('partner_entry_id', $entry->id))
             ->update(['partner_entry_id' => null]) > 0;
+    }
+
+    /** Partners who can never share a game would never be called. */
+    private function unlockIfNoLongerCompatible(OpenPlaySession $session, OpenPlayStackEntry $entry): void
+    {
+        $partner = $session->stackEntries()->whereKey($entry->partner_entry_id)->first();
+
+        if ($partner !== null
+            && $this->matchmaker->refusal([[$entry], [$partner]], OpenPlayMatchingSettings::current(), override: true) !== null) {
+            $this->unlock($session, $entry);
+        }
     }
 
     private function name(OpenPlayStackEntry $entry): string

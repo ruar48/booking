@@ -7,6 +7,7 @@ import { OpenPlayCourtControls } from '@/components/open-play-court-controls';
 import { OpenPlayPartnerDialog } from '@/components/open-play-partner-dialog';
 import { OpenPlayVoicePanel } from '@/components/open-play-voice-panel';
 import { GameLevelBadge, SkillLevelBadge } from '@/components/skill-level-badge';
+import { SkillLevelMenu } from '@/components/skill-level-menu';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -53,6 +54,7 @@ export function OpenPlayStackBoard({ session, board, staff = false, myPlayerId =
         send({ onFinish: () => setBusy(null) });
     };
 
+    const staffSessionId = staff ? session.id : undefined;
     const groupSize = board.playersPerCourt;
     const nextGroup = board.nextUp[0] ?? [];
     const doubles = groupSize === 4;
@@ -92,6 +94,7 @@ export function OpenPlayStackBoard({ session, board, staff = false, myPlayerId =
                                     groupReady={nextGroup.length > 0}
                                     someResting={board.waiting.some((player) => player.resting)}
                                     myPlayerId={myPlayerId}
+                                    staffSessionId={staffSessionId}
                                     controls={
                                         staff ? (
                                             <OpenPlayCourtControls
@@ -135,6 +138,7 @@ export function OpenPlayStackBoard({ session, board, staff = false, myPlayerId =
                                     <li key={player.id}>
                                         <PlayerRow
                                             player={player}
+                                            staffSessionId={staffSessionId}
                                             position={index + 1}
                                             nextUp={nextGroup.includes(player.id)}
                                             isMe={player.playerId === myPlayerId}
@@ -237,6 +241,7 @@ export function OpenPlayStackBoard({ session, board, staff = false, myPlayerId =
                         </CardHeader>
                         <CardContent>
                             <UnstackedList
+                                sessionId={session.id}
                                 players={board.notStacked ?? []}
                                 empty="Everyone registered is in the stack or on a court."
                                 busy={busy}
@@ -263,6 +268,7 @@ export function OpenPlayStackBoard({ session, board, staff = false, myPlayerId =
                         </CardHeader>
                         <CardContent>
                             <UnstackedList
+                                sessionId={session.id}
                                 players={(board.sittingOut ?? []).map((player) => ({ ...player, paid: true }))}
                                 empty="Nobody is sitting out."
                                 busy={busy}
@@ -293,6 +299,7 @@ function CourtCard({
     groupReady,
     someResting,
     myPlayerId,
+    staffSessionId,
     controls,
 }: {
     court: StackCourt;
@@ -303,6 +310,8 @@ function CourtCard({
     groupReady: boolean;
     someResting: boolean;
     myPlayerId: number | null;
+    /** Set for staff, who can change the players' levels. */
+    staffSessionId?: number;
     /** Staff's buttons. */
     controls?: ReactNode;
 }) {
@@ -340,7 +349,11 @@ function CourtCard({
                                     {court.game?.score && ` · ${court.game.score[player.team - 1]}`}
                                 </p>
                             )}
-                            <PlayerChip player={player} isMe={player.playerId === myPlayerId} />
+                            <PlayerChip
+                                player={player}
+                                isMe={player.playerId === myPlayerId}
+                                staffSessionId={staffSessionId}
+                            />
                         </li>
                     ))}
                 </ul>
@@ -400,6 +413,23 @@ function PlayerAvatar({ name, avatar, gender, className }: { name: string; avata
     );
 }
 
+/** The player's level, which staff can change. */
+function PlayerLevel({
+    player,
+    staffSessionId,
+    className,
+}: {
+    player: StackPlayer;
+    staffSessionId?: number;
+    className?: string;
+}) {
+    return staffSessionId === undefined ? (
+        <SkillLevelBadge level={player.skillLevel} className={className} />
+    ) : (
+        <SkillLevelMenu sessionId={staffSessionId} player={player} className={className} />
+    );
+}
+
 function YouBadge() {
     return (
         <Badge variant="secondary" className="bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-100">
@@ -408,7 +438,15 @@ function YouBadge() {
     );
 }
 
-function PlayerChip({ player, isMe }: { player: StackPlayer; isMe: boolean }) {
+function PlayerChip({
+    player,
+    isMe,
+    staffSessionId,
+}: {
+    player: StackPlayer;
+    isMe: boolean;
+    staffSessionId?: number;
+}) {
     return (
         <div className="flex items-center gap-2">
             <PlayerAvatar name={player.name} avatar={player.avatar} gender={player.gender} />
@@ -417,13 +455,14 @@ function PlayerChip({ player, isMe }: { player: StackPlayer; isMe: boolean }) {
                 <Lock className="size-3.5 shrink-0 text-primary" aria-label="Locked in with a partner" />
             )}
             {isMe && <YouBadge />}
-            <SkillLevelBadge level={player.skillLevel} className="ml-auto" />
+            <PlayerLevel player={player} staffSessionId={staffSessionId} className="ml-auto" />
         </div>
     );
 }
 
 function PlayerRow({
     player,
+    staffSessionId,
     position,
     nextUp,
     isMe,
@@ -431,6 +470,7 @@ function PlayerRow({
     action,
 }: {
     player: StackPlayer;
+    staffSessionId?: number;
     position: number;
     nextUp: boolean;
     isMe: boolean;
@@ -471,19 +511,21 @@ function PlayerRow({
                     </p>
                 )}
             </div>
-            <SkillLevelBadge level={player.skillLevel} />
+            <PlayerLevel player={player} staffSessionId={staffSessionId} />
             {action}
         </div>
     );
 }
 
 function UnstackedList({
+    sessionId,
     players,
     empty,
     busy,
     stackLabel = 'Stack',
     onStack,
 }: {
+    sessionId: number;
     players: UnstackedPlayer[];
     empty: string;
     busy: string | null;
@@ -500,7 +542,7 @@ function UnstackedList({
                 <li key={player.playerId} className="flex items-center gap-3 px-3 py-2">
                     <PlayerAvatar name={player.name} avatar={player.avatar} gender={player.gender} />
                     <span className="min-w-0 flex-1 truncate text-sm font-medium">{player.name}</span>
-                    <SkillLevelBadge level={player.skillLevel} />
+                    <SkillLevelMenu sessionId={sessionId} player={player} />
                     {!player.paid && (
                         <Badge variant="secondary" className="bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-100">
                             Unpaid
