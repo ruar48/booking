@@ -80,6 +80,12 @@ type Props = {
     hourlyWeather?: Record<string, HourForecast>;
     /** Told the selected sport tab on mount and on every change. */
     onSportChange?: (sport: Resource['sport']) => void;
+    /**
+     * Staff recording a walk-in that already played (or is mid-game) can pick
+     * earlier slots of today. The walk-in endpoint accepts past start times;
+     * self-service booking still rejects them server-side.
+     */
+    allowPastSlots?: boolean;
 };
 
 
@@ -244,6 +250,7 @@ export function CourtScheduleGrid({
     submitLabel,
     hourlyWeather = {},
     onSportChange,
+    allowPastSlots = false,
 }: Props) {
     const pageErrors = (usePage().props as { errors?: Record<string, string> }).errors ?? {};
     const effectiveErrors = errors ?? pageErrors;
@@ -298,6 +305,9 @@ export function CourtScheduleGrid({
         [selections],
     );
 
+    const slotBlockedAsPast = (slot: string) =>
+        !allowPastSlots && slotIsPast(selectedDate, slot);
+
     const toggleSlot = (court: Resource, slot: string) => {
         if (court.status !== 'available') {
             return;
@@ -307,7 +317,7 @@ export function CourtScheduleGrid({
             return;
         }
 
-        if (slotIsPast(selectedDate, slot)) {
+        if (slotBlockedAsPast(slot)) {
             return;
         }
 
@@ -332,7 +342,7 @@ export function CourtScheduleGrid({
                 if (
                     !timeSlots.includes(runSlot) ||
                     findBookedSlot(court.id, selectedDate, runSlot, bookedSlots) ||
-                    slotIsPast(selectedDate, runSlot)
+                    slotBlockedAsPast(runSlot)
                 ) {
                     return;
                 }
@@ -623,7 +633,10 @@ export function CourtScheduleGrid({
                                         const pending = openPlay ? null : pendingPaymentInfo(bookedSlot);
                                         const awaitingPayment = booked && pending !== null;
                                         const sessionId = openPlaySessionId(bookedSlot);
-                                        const past = slotIsPast(selectedDate, slot);
+                                        const past = slotBlockedAsPast(slot);
+                                        // Shown as open, with a hint, so staff can log a forgotten walk-in.
+                                        const pastButOpen =
+                                            allowPastSlots && slotIsPast(selectedDate, slot);
                                         const selected = selectedKeys.has(
                                             selectionKey(court.id, slot),
                                         );
@@ -696,6 +709,11 @@ export function CourtScheduleGrid({
                                                         {awaitingPayment && pending && (
                                                             <span className="block text-[10px] font-medium opacity-80">
                                                                 {pending.short}
+                                                            </span>
+                                                        )}
+                                                        {pastButOpen && !booked && !unavailable && (
+                                                            <span className="block text-[10px] font-medium opacity-70">
+                                                                Already started
                                                             </span>
                                                         )}
                                                     </button>
