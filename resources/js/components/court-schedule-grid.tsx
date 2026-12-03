@@ -81,11 +81,12 @@ type Props = {
     /** Told the selected sport tab on mount and on every change. */
     onSportChange?: (sport: Resource['sport']) => void;
     /**
-     * Staff recording a walk-in that already played (or is mid-game) can pick
-     * earlier slots of today. The walk-in endpoint accepts past start times;
-     * self-service booking still rejects them server-side.
+     * Staff booking on behalf of a customer. Earlier slots of today stay
+     * selectable (to log a walk-in that already played — the walk-in endpoint
+     * accepts past start times), and submitting waits for `customer` instead
+     * of silently falling back to booking for the staff member themselves.
      */
-    allowPastSlots?: boolean;
+    walkIn?: boolean;
 };
 
 
@@ -250,8 +251,10 @@ export function CourtScheduleGrid({
     submitLabel,
     hourlyWeather = {},
     onSportChange,
-    allowPastSlots = false,
+    walkIn = false,
 }: Props) {
+    const allowPastSlots = walkIn;
+    const missingCustomer = walkIn && !customer;
     const pageErrors = (usePage().props as { errors?: Record<string, string> }).errors ?? {};
     const effectiveErrors = errors ?? pageErrors;
 
@@ -403,7 +406,7 @@ export function CourtScheduleGrid({
             return;
         }
 
-        if (!selections.length) {
+        if (!selections.length || missingCustomer) {
             return;
         }
 
@@ -735,11 +738,18 @@ export function CourtScheduleGrid({
             )}
 
             <div className="flex flex-col gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
-                <p className="text-xs text-slate-500 sm:text-sm">
-                    {selections.length
-                        ? summary
-                        : 'Tap open slots to select courts and times'}
-                </p>
+                <div className="text-xs text-slate-500 sm:text-sm">
+                    <p>
+                        {selections.length
+                            ? summary
+                            : 'Tap open slots to select courts and times'}
+                    </p>
+                    {missingCustomer && selections.length > 0 && (
+                        <p className="mt-1 font-medium text-amber-700">
+                            Enter the customer's name and phone (or pick an existing customer) above to book.
+                        </p>
+                    )}
+                </div>
                 <div className="flex shrink-0 gap-2">
                     <Button
                         type="button"
@@ -752,7 +762,7 @@ export function CourtScheduleGrid({
                     <Button
                         type="button"
                         onClick={submitBookings}
-                        disabled={!selections.length || processing || submitting}
+                        disabled={!selections.length || missingCustomer || processing || submitting}
                         className="bg-brand-lime font-bold text-brand-navy hover:bg-brand-lime-dark"
                     >
                         {isAuthenticated

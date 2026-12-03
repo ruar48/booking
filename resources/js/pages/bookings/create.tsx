@@ -232,7 +232,7 @@ export default function BookingsCreate({
                             markPaid={markPaid}
                             hourlyWeather={hourlyWeather}
                             onSportChange={setSport}
-                            allowPastSlots={canManage && mode !== 'myself'}
+                            walkIn={canManage && mode !== 'myself'}
                         />
                     </CardContent>
                 </Card>
