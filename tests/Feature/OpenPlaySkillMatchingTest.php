@@ -23,6 +23,10 @@ use Inertia\Testing\AssertableInertia as Assert;
  * Who paddle stacking puts on court together, what it records, and the public
  * display built from it.
  */
+
+// These tests watch what the automatic caller picks; it is off by default.
+beforeEach(fn () => OpenPlayMatchingSettings::save(['auto_assign' => true]));
+
 function skillStaff(): User
 {
     $user = User::factory()->create(['email_verified_at' => now()]);
@@ -658,6 +662,7 @@ it('saves the matching rules and calls whoever they now allow', function () {
 
     $this->actingAs(skillStaff())->put(route('open-play.matching.update', $session), [
         ...(new OpenPlayMatchingSettings)->toArray(),
+        'auto_assign' => true,
         'mix_intermediate_beginner' => true,
     ])->assertSessionHasNoErrors();
 

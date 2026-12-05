@@ -26,8 +26,11 @@ final readonly class OpenPlayMatchingSettings
         public bool $prioritizeSameLevel = false,
         /** How many skill levels one team may outweigh the other by, in total. */
         public int $maxTeamGap = 1,
-        /** Call the next group as soon as a court is free. */
-        public bool $autoAssign = true,
+        /**
+         * Call the next group as soon as a court is free. Off: stacking only
+         * puts players in line, and staff choose who goes on each court.
+         */
+        public bool $autoAssign = false,
         /** Staff may pick who goes on a free court. */
         public bool $allowManualAssignment = true,
         /** Staff may break the mixing rules, or replace a group already called. */

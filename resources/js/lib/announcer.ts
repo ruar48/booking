@@ -205,22 +205,29 @@ async function run(): Promise<void> {
         update({ current: text });
 
         if (state.unlocked) {
+            // The chime wakes the audio a phone suspended; the hum needs it awake.
             await chime();
 
-            // A sentence at a time: some browsers cut long speech short.
-            const sentences = text.match(/[^.!?]+[.!?]*/g) ?? [text];
-            const times = Math.max(1, options.repeat);
+            const releaseSpeaker = holdSpeaker();
 
-            for (let spoken = 0; spoken < sentences.length * times; spoken++) {
-                if (spoken > 0) {
-                    await pause(options.pause * 1000);
+            try {
+                // A sentence at a time: some browsers cut long speech short.
+                const sentences = text.match(/[^.!?]+[.!?]*/g) ?? [text];
+                const times = Math.max(1, options.repeat);
+
+                for (let spoken = 0; spoken < sentences.length * times; spoken++) {
+                    if (spoken > 0) {
+                        await pause(options.pause * 1000);
+                    }
+
+                    if (mine !== generation) {
+                        return;
+                    }
+
+                    await speak(sentences[spoken % sentences.length].trim());
                 }
-
-                if (mine !== generation) {
-                    return;
-                }
-
-                await speak(sentences[spoken % sentences.length].trim());
+            } finally {
+                releaseSpeaker();
             }
         }
 
@@ -265,9 +272,47 @@ function speak(sentence: string): Promise<void> {
         utterance.onerror = finish;
 
         // Left paused by some browsers after the page was in the background.
-        speech.resume();
+        // Only then: resuming one that isn't paused can clip the next words.
+        if (speech.paused) {
+            speech.resume();
+        }
+
         speech.speak(utterance);
     });
+}
+
+/**
+ * Plays an inaudible hum for the whole announcement, so the speaker stays
+ * on between sentences. Left idle, many speakers (Bluetooth, TVs, laptops
+ * saving power) switch off in the gap and wake too late, losing the first
+ * word of the next sentence: "Winners" heard as "nners". Returns its stop.
+ */
+function holdSpeaker(): () => void {
+    if (!audio || audio.state !== 'running') {
+        return () => {};
+    }
+
+    try {
+        const hum = audio.createOscillator();
+        const gain = audio.createGain();
+
+        // Below hearing, but not digital silence, which speakers sleep through.
+        hum.frequency.value = 20;
+        gain.gain.value = 0.002;
+        hum.connect(gain).connect(audio.destination);
+        hum.start();
+
+        return () => {
+            try {
+                hum.stop();
+                hum.disconnect();
+            } catch {
+                // Already stopped with its context.
+            }
+        };
+    } catch {
+        return () => {};
+    }
 }
 
 /** Two rising notes, made here so there is no sound file to load. */

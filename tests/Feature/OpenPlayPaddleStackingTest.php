@@ -19,6 +19,10 @@ use Inertia\Testing\AssertableInertia as Assert;
  * Paddle stacking: players queue, the first group in line takes the next
  * free court, and finished players go to the back of the line.
  */
+
+// Most tests here follow the automatic caller; it is off by default.
+beforeEach(fn () => OpenPlayMatchingSettings::save(['auto_assign' => true]));
+
 function stackStaff(): User
 {
     $user = User::factory()->create(['email_verified_at' => now()]);
@@ -105,6 +109,22 @@ it('sends the first four stacked paddles to each free court and keeps the rest i
     expect(stackCourt($session, 'Court 1'))->toBe($players->slice(0, 4)->values()->all())
         ->and(stackCourt($session, 'Court 2'))->toBe($players->slice(4, 4)->values()->all())
         ->and(stackLine($session))->toBe($players->slice(8)->values()->all());
+});
+
+it('only lines players up by default, leaving staff to choose who goes on court', function () {
+    OpenPlayMatchingSettings::save([...(new OpenPlayMatchingSettings)->toArray()]);
+    $session = stackSession(courts: 1);
+    $players = stackRegister($session, 4)->pluck('id')->all();
+    $staff = stackStaff();
+
+    $this->actingAs($staff)->post(route('open-play.stack.everyone', $session));
+
+    expect(stackCourt($session, 'Court 1'))->toBe([])
+        ->and(stackLine($session))->toBe($players);
+
+    $this->actingAs($staff)->post(route('open-play.courts.call', [$session, $session->resources()->sole()]));
+
+    expect(stackCourt($session, 'Court 1'))->toBe($players);
 });
 
 it('sends finished players to the back of the line and calls the next group', function () {

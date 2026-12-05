@@ -71,7 +71,7 @@ export function OpenPlayStackBoard({ session, board, staff = false, myPlayerId =
                     </CardTitle>
                     <CardDescription>
                         {groupSize} players per game, matched by skill level. When a game ends, those players go to
-                        the back of the stack and the next group takes the court.
+                        the back of the stack and the next group is called to the court.
                     </CardDescription>
                 </CardHeader>
                 <CardContent>
