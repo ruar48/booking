@@ -25,7 +25,7 @@ final class OpenPlayAnnouncementSettings
         'repeat' => 1,
         // "Sarah M." instead of "Sarah".
         'full_names' => false,
-        'say_score' => true,
+        // Scores are never spoken: results say who beat whom, without numbers.
         'say_result' => true,
         'say_court_call' => true,
         'say_next' => true,

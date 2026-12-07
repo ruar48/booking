@@ -41,6 +41,18 @@ final readonly class OpenPlayMatchingSettings
         public bool $allowBackToBack = false,
         /** Count latecomers as having played their level's average. Off: real games only. */
         public bool $averageLatecomers = false,
+        /**
+         * Any level may play with any other, Advanced with Beginners too.
+         * Teams are still split as evenly as they can be. Overrides the other
+         * mixing rules and the team gap.
+         */
+        public bool $mixAllLevels = false,
+        /**
+         * A team that wins stays together and faces the next team to win on
+         * another court, ahead of the line. Winners of that game go back to
+         * the line.
+         */
+        public bool $winnersPlayWinners = false,
     ) {}
 
     public static function current(): self
@@ -64,6 +76,8 @@ final readonly class OpenPlayMatchingSettings
             fewestGamesFirst: (bool) ($saved['fewest_games_first'] ?? $defaults->fewestGamesFirst),
             allowBackToBack: (bool) ($saved['allow_back_to_back'] ?? $defaults->allowBackToBack),
             averageLatecomers: (bool) ($saved['average_latecomers'] ?? $defaults->averageLatecomers),
+            mixAllLevels: (bool) ($saved['mix_all_levels'] ?? $defaults->mixAllLevels),
+            winnersPlayWinners: (bool) ($saved['winners_play_winners'] ?? $defaults->winnersPlayWinners),
         );
     }
 
@@ -94,6 +108,8 @@ final readonly class OpenPlayMatchingSettings
             'fewest_games_first' => $this->fewestGamesFirst,
             'allow_back_to_back' => $this->allowBackToBack,
             'average_latecomers' => $this->averageLatecomers,
+            'mix_all_levels' => $this->mixAllLevels,
+            'winners_play_winners' => $this->winnersPlayWinners,
         ];
     }
 }

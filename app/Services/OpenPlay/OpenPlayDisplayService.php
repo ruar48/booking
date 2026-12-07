@@ -147,6 +147,7 @@ class OpenPlayDisplayService
                 ...$this->publicPlayer($player),
                 'nextUp' => in_array($player['id'], $firstGroup, true),
                 'resting' => $player['resting'],
+                'winner' => $player['winner'],
                 'gamesCredit' => $player['gamesCredit'],
             ], $board['waiting']),
             'games' => array_map($this->publicGame(...), $this->games->history($session, self::RECENT_GAMES)),

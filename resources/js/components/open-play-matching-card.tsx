@@ -12,6 +12,16 @@ import type { MatchingSettings } from '@/types/booking';
 
 const switches: { key: Exclude<keyof MatchingSettings, 'max_team_gap'>; label: string; hint: string }[] = [
     {
+        key: 'mix_all_levels',
+        label: 'Mix all levels',
+        hint: 'Anyone may play with anyone, Advanced with Beginners too. Teams are still split as evenly as they can be. Overrides the mixing rules below and the team gap.',
+    },
+    {
+        key: 'winners_play_winners',
+        label: 'Winners play winners',
+        hint: 'A team that wins waits together and faces the next team to win, before the line. Winners of that game go back to the line. Needs a final score.',
+    },
+    {
         key: 'mix_advanced_intermediate',
         label: 'Mix Advanced + Intermediate',
         hint: 'Advanced players may join Intermediate games.',

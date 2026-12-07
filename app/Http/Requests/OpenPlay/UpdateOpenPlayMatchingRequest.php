@@ -31,6 +31,8 @@ class UpdateOpenPlayMatchingRequest extends FormRequest
             'fewest_games_first' => ['required', 'boolean'],
             'allow_back_to_back' => ['required', 'boolean'],
             'average_latecomers' => ['required', 'boolean'],
+            'mix_all_levels' => ['required', 'boolean'],
+            'winners_play_winners' => ['required', 'boolean'],
         ];
     }
 

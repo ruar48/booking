@@ -68,6 +68,8 @@ export type StackPlayer = {
     gamesPlayed: number;
     /** Waiting, but just finished a game: sits the next one out. */
     resting?: boolean;
+    /** Won their game, and waits with their team to face the next winners. */
+    winner?: boolean;
     /** Waiting: extra games a latecomer is counted as having played. */
     gamesCredit?: number;
 };
@@ -89,6 +91,8 @@ export type CurrentGame = {
     score: [number, number] | null;
     /** More than one means mixed. */
     levels: SkillLevel[];
+    /** Two teams that each just won on their court. */
+    winnersMatch: boolean;
 };
 
 /** PaddleGameService::summary() — a finished paddle-stacking game. */
@@ -118,6 +122,8 @@ export type MatchingSettings = {
     fewest_games_first: boolean;
     allow_back_to_back: boolean;
     average_latecomers: boolean;
+    mix_all_levels: boolean;
+    winners_play_winners: boolean;
 };
 
 /** Mirror of App\Enums\OpenPlayBoardStatus. */
@@ -135,7 +141,6 @@ export type AnnouncementSettings = {
     volume: number;
     repeat: number;
     full_names: boolean;
-    say_score: boolean;
     say_result: boolean;
     say_court_call: boolean;
     say_next: boolean;
@@ -154,7 +159,7 @@ export type DisplayPlayer = {
     gamesPlayed: number;
 };
 
-export type DisplayQueuePlayer = DisplayPlayer & { nextUp: boolean; resting: boolean; gamesCredit: number };
+export type DisplayQueuePlayer = DisplayPlayer & { nextUp: boolean; resting: boolean; winner: boolean; gamesCredit: number };
 
 export type DisplayCourt = {
     id: number;

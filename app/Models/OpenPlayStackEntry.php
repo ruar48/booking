@@ -24,6 +24,7 @@ use Illuminate\Support\Carbon;
  * @property int $games_credit
  * @property int|null $rests_through_game
  * @property int|null $partner_entry_id Locked-in partner, who points back.
+ * @property int|null $won_game_id While waiting to face another winning team: the game they won.
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -39,6 +40,7 @@ use Illuminate\Support\Carbon;
     'games_credit',
     'rests_through_game',
     'partner_entry_id',
+    'won_game_id',
 ])]
 class OpenPlayStackEntry extends Model
 {
@@ -52,6 +54,7 @@ class OpenPlayStackEntry extends Model
             'games_played' => 'integer',
             'games_credit' => 'integer',
             'rests_through_game' => 'integer',
+            'won_game_id' => 'integer',
         ];
     }
 

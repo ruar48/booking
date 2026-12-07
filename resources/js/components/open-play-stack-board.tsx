@@ -4,6 +4,7 @@ import { useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { OpenPlayCourtControls } from '@/components/open-play-court-controls';
+import { DragHandle, LineDropZone, NextGameBuilder, useNextGames } from '@/components/open-play-next-game';
 import { OpenPlayPartnerDialog } from '@/components/open-play-partner-dialog';
 import { OpenPlayVoicePanel } from '@/components/open-play-voice-panel';
 import { GameLevelBadge, SkillLevelBadge } from '@/components/skill-level-badge';
@@ -13,6 +14,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { useAvatarFallback } from '@/hooks/use-initials';
+import { DragDropProvider } from '@/lib/drag-drop';
 import { formatDate, formatTime } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { destroy as pullMyPaddle, store as stackMyPaddle } from '@/routes/open-play/my-paddle';
@@ -61,7 +63,12 @@ export function OpenPlayStackBoard({ session, board, staff = false, myPlayerId =
     const partnerName = (player: StackPlayer) =>
         doubles ? board.waiting.find((other) => other.id === player.partnerId)?.name : undefined;
 
+    // Staff line up each free court's next game by dragging players onto it.
+    const building = staff && board.status === 'live' && !!board.matching?.allow_manual_assignment;
+    const nextGames = useNextGames(board, building);
+
     return (
+        <DragDropProvider onDrop={nextGames.drop}>
         <div className="space-y-6">
             <Card>
                 <CardHeader>
@@ -95,6 +102,16 @@ export function OpenPlayStackBoard({ session, board, staff = false, myPlayerId =
                                     someResting={board.waiting.some((player) => player.resting)}
                                     myPlayerId={myPlayerId}
                                     staffSessionId={staffSessionId}
+                                    nextGame={
+                                        building && court.players.length === 0 ? (
+                                            <NextGameBuilder
+                                                sessionId={session.id}
+                                                court={court}
+                                                board={board}
+                                                nextGames={nextGames}
+                                            />
+                                        ) : undefined
+                                    }
                                     controls={
                                         staff ? (
                                             <OpenPlayCourtControls
@@ -102,13 +119,14 @@ export function OpenPlayStackBoard({ session, board, staff = false, myPlayerId =
                                                 sessionId={session.id}
                                                 court={court}
                                                 board={board}
+                                                hideCallNext={building}
                                             />
                                         ) : undefined
                                     }
                                 />
                             ))}
                             {staff && board.announcements && (
-                                <OpenPlayVoicePanel sessionId={session.id} settings={board.announcements} />
+                                <OpenPlayVoicePanel sessionId={session.id} board={board} settings={board.announcements} />
                             )}
                         </div>
                     )}
@@ -132,6 +150,7 @@ export function OpenPlayStackBoard({ session, board, staff = false, myPlayerId =
                     {board.waiting.length === 0 ? (
                         <p className="text-sm text-muted-foreground">No paddles in the stack right now.</p>
                     ) : (
+                        <LineDropZone>
                         <ol className="divide-y rounded-lg border">
                             {board.waiting.map((player, index) => {
                                 return (
@@ -140,7 +159,9 @@ export function OpenPlayStackBoard({ session, board, staff = false, myPlayerId =
                                             player={player}
                                             staffSessionId={staffSessionId}
                                             position={index + 1}
-                                            nextUp={nextGroup.includes(player.id)}
+                                            nextUp={building ? false : nextGroup.includes(player.id)}
+                                            destination={building ? nextGames.courtOf(player.id)?.name : undefined}
+                                            handle={building ? <DragHandle player={player} /> : undefined}
                                             isMe={player.playerId === myPlayerId}
                                             partnerName={partnerName(player)}
                                             action={
@@ -200,6 +221,7 @@ export function OpenPlayStackBoard({ session, board, staff = false, myPlayerId =
                                 );
                             })}
                         </ol>
+                        </LineDropZone>
                     )}
                 </CardContent>
             </Card>
@@ -288,6 +310,7 @@ export function OpenPlayStackBoard({ session, board, staff = false, myPlayerId =
                 </div>
             )}
         </div>
+        </DragDropProvider>
     );
 }
 
@@ -300,6 +323,7 @@ function CourtCard({
     someResting,
     myPlayerId,
     staffSessionId,
+    nextGame,
     controls,
 }: {
     court: StackCourt;
@@ -312,6 +336,8 @@ function CourtCard({
     myPlayerId: number | null;
     /** Set for staff, who can change the players' levels. */
     staffSessionId?: number;
+    /** Staff's builder for a free court's next game. */
+    nextGame?: ReactNode;
     /** Staff's buttons. */
     controls?: ReactNode;
 }) {
@@ -328,7 +354,12 @@ function CourtCard({
         >
             <div className="flex items-center justify-between gap-2">
                 <h3 className="font-semibold">{court.name}</h3>
-                {court.game && <GameLevelBadge levels={court.game.levels} className="ml-auto" />}
+                {court.game?.winnersMatch && (
+                    <Badge variant="secondary" className="ml-auto bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-100">
+                        Winners match
+                    </Badge>
+                )}
+                {court.game && <GameLevelBadge levels={court.game.levels} className={court.game.winnersMatch ? undefined : 'ml-auto'} />}
                 <Badge
                     variant="secondary"
                     className={cn(
@@ -363,6 +394,7 @@ function CourtCard({
                 </p>
             )}
 
+            {nextGame}
             {controls}
         </div>
     );
@@ -465,6 +497,8 @@ function PlayerRow({
     staffSessionId,
     position,
     nextUp,
+    destination,
+    handle,
     isMe,
     partnerName,
     action,
@@ -473,6 +507,10 @@ function PlayerRow({
     staffSessionId?: number;
     position: number;
     nextUp: boolean;
+    /** The free court staff have lined them up for. */
+    destination?: string;
+    /** Staff's grip for dragging them onto a court. */
+    handle?: ReactNode;
     isMe: boolean;
     /** Who they are locked in with. */
     partnerName?: string;
@@ -480,6 +518,7 @@ function PlayerRow({
 }) {
     return (
         <div className={cn('flex items-center gap-3 px-3 py-2', isMe && 'bg-blue-50 dark:bg-blue-950/40')}>
+            {handle}
             <span className="w-6 shrink-0 text-right text-sm font-semibold text-muted-foreground tabular-nums">
                 {position}
             </span>
@@ -491,6 +530,16 @@ function PlayerRow({
                     {nextUp && (
                         <Badge variant="secondary" className="bg-sky-100 text-sky-800 dark:bg-sky-900 dark:text-sky-100">
                             Next up
+                        </Badge>
+                    )}
+                    {destination && (
+                        <Badge variant="secondary" className="bg-sky-100 text-sky-800 dark:bg-sky-900 dark:text-sky-100">
+                            Next · {destination}
+                        </Badge>
+                    )}
+                    {player.winner && (
+                        <Badge variant="secondary" className="bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-100">
+                            Winner · waiting for winners
                         </Badge>
                     )}
                     {player.resting && <Badge variant="secondary">Resting</Badge>}

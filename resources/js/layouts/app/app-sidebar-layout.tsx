@@ -22,7 +22,9 @@ export default function AppSidebarLayout({
             <AppSidebar />
             <AppContent
                 variant="sidebar"
-                className="overflow-x-hidden pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0"
+                // clip, not hidden: hidden turns <main> into a scroll container
+                // that never scrolls, which silently breaks position: sticky.
+                className="overflow-x-clip pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0"
             >
                 <AppSidebarHeader breadcrumbs={breadcrumbs} />
                 <PageTransition className="flex flex-1 flex-col">{children}</PageTransition>

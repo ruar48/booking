@@ -23,6 +23,7 @@ use Illuminate\Support\Carbon;
  * @property BracketSide|null $bracket_side
  * @property MatchStatus $status
  * @property int|null $game_number Set on paddle-stacking games, null on bracket matches.
+ * @property bool $winners_match A paddle-stacking game between two teams that each just won.
  * @property int|null $resource_id The court a paddle-stacking game is on.
  * @property Carbon|null $started_at
  * @property Carbon|null $completed_at
@@ -41,6 +42,7 @@ use Illuminate\Support\Carbon;
     'bracket_side',
     'status',
     'game_number',
+    'winners_match',
     'resource_id',
     'started_at',
     'completed_at',
@@ -53,6 +55,7 @@ class OpenPlayMatch extends Model
             'status' => MatchStatus::class,
             'bracket_side' => BracketSide::class,
             'game_number' => 'integer',
+            'winners_match' => 'boolean',
             'entry1_score' => 'integer',
             'entry2_score' => 'integer',
             'started_at' => 'datetime',

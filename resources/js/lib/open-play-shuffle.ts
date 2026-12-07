@@ -38,6 +38,10 @@ function shuffled<T>(items: T[]): T[] {
 
 /** Mirror of PaddleMatchmaker::refusal(), so shuffled teams aren't refused. */
 function allowed(team1: StackPlayer[], team2: StackPlayer[], matching: MatchingSettings, override: boolean): boolean {
+    if (matching.mix_all_levels) {
+        return true;
+    }
+
     const ranks = [...team1, ...team2].map(rank);
     const top = Math.max(...ranks);
     const bottom = Math.min(...ranks);
@@ -165,7 +169,8 @@ export function shuffleTeams({ picks, players, size, matching, override }: Shuff
                 group.length + joining.length > size ||
                 (partner && !poolIds.has(partner.id)) ||
                 (partner && group.some((pick) => pick.id === partner.id)) ||
-                joining.some((player) => ranks.some((value) => Math.abs(value - rank(player)) > 1))
+                (!matching.mix_all_levels &&
+                    joining.some((player) => ranks.some((value) => Math.abs(value - rank(player)) > 1)))
             ) {
                 continue;
             }

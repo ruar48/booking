@@ -1,0 +1,1 @@
+var e=[`beginner`,`intermediate`,`advanced`],t={beginner:`Beginner`,intermediate:`Intermediate`,advanced:`Advanced`};function n(e){let n=e.map(e=>t[e]).join(` / `);return e.length>1?`${n} Mixed`:n}export{t as n,e as r,n as t};

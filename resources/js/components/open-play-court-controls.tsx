@@ -33,8 +33,10 @@ type Props = { sessionId: number; court: StackCourt; board: Board };
 /**
  * Staff's controls for one court. Key it by the game number: the score boxes
  * belong to one game.
+ *
+ * @param hideCallNext The next-game builder calls the court instead.
  */
-export function OpenPlayCourtControls({ sessionId, court, board }: Props) {
+export function OpenPlayCourtControls({ sessionId, court, board, hideCallNext = false }: Props & { hideCallNext?: boolean }) {
     const [scores, setScores] = useState<[string, string]>([
         court.game?.score?.[0].toString() ?? '',
         court.game?.score?.[1].toString() ?? '',
@@ -108,6 +110,7 @@ export function OpenPlayCourtControls({ sessionId, court, board }: Props) {
                 </Button>
             ) : (
                 live &&
+                !hideCallNext &&
                 (!matching?.auto_assign || board.nextUp.length > 0) && (
                     <Button
                         type="button"

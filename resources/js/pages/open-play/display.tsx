@@ -3,7 +3,6 @@ import { Layers } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 
-import { AnnouncementCaption } from '@/components/open-play-announcer';
 import {
     CourtPanel,
     DisplayPanel,
@@ -17,7 +16,6 @@ import {
     Toggle,
 } from '@/components/open-play-display';
 import { useNow } from '@/hooks/use-now';
-import { useOpenPlayAnnouncements } from '@/hooks/use-open-play-announcements';
 import { useOpenPlayDisplayChannel } from '@/hooks/use-open-play-display-channel';
 import { brand } from '@/lib/brand';
 import { formatDateTime } from '@/lib/format';
@@ -44,7 +42,7 @@ export default function OpenPlayDisplayPage({ level: initialLevel, display, hist
 
     usePoll(POLL_MS, { only: ['display'] });
     useOpenPlayDisplayChannel(refresh);
-    useOpenPlayAnnouncements(display);
+    // Silent: calls are spoken on the staff device, as staff tap.
 
     // This stays open on a TV all day: a failed refresh must not cover the
     // board with an error. It says it is reconnecting and tries again.
@@ -171,7 +169,6 @@ export default function OpenPlayDisplayPage({ level: initialLevel, display, hist
                     </>
                 )}
             </div>
-            <AnnouncementCaption />
         </div>
     );
 }

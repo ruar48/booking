@@ -29,11 +29,13 @@ class PaddleGameService
 
     /**
      * @param  array{list<OpenPlayStackEntry>, list<OpenPlayStackEntry>}  $teams  With players loaded.
+     * @param  bool  $winnersMatch  Two teams that each just won.
      */
-    public function start(OpenPlaySession $session, Resource $court, array $teams): void
+    public function start(OpenPlaySession $session, Resource $court, array $teams, bool $winnersMatch = false): void
     {
         $game = $session->stackGames()->create([
             'game_number' => (int) $session->stackGames()->max('game_number') + 1,
+            'winners_match' => $winnersMatch,
             'resource_id' => $court->id,
             'status' => MatchStatus::InProgress,
             'started_at' => now(),

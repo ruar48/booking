@@ -956,7 +956,7 @@ it('saves the voice settings for every display, changing only what is sent', fun
     $session = skillSession();
     $this->actingAs(skillStaff());
 
-    $this->put(route('open-play.announcements.update', $session), ['delay' => 5, 'volume' => 60, 'repeat' => 2, 'say_score' => false])
+    $this->put(route('open-play.announcements.update', $session), ['delay' => 5, 'volume' => 60, 'repeat' => 2, 'say_next' => false])
         ->assertSessionHasNoErrors();
     $this->put(route('open-play.announcements.update', $session), ['enabled' => false]);
 
@@ -965,8 +965,11 @@ it('saves the voice settings for every display, changing only what is sent', fun
         ->where('display.announcements.delay', 5)
         ->where('display.announcements.volume', 60)
         ->where('display.announcements.repeat', 2)
-        ->where('display.announcements.say_score', false)
-        ->where('display.announcements.say_result', true));
+        ->where('display.announcements.say_next', false)
+        ->where('display.announcements.say_court_call', true)
+        ->where('display.announcements.say_result', true)
+        // Scores are never spoken.
+        ->missing('display.announcements.say_score'));
 
     $this->put(route('open-play.announcements.update', $session), ['delay' => 31, 'rate' => 9, 'repeat' => 0])
         ->assertSessionHasErrors(['delay', 'rate', 'repeat']);
@@ -1134,4 +1137,142 @@ it('keeps starting and ending to staff', function () {
     $this->actingAs($member)->post(route('open-play.board.last-games', $session));
 
     expect($session->fresh()->board_status)->toBe(OpenPlayBoardStatus::Live);
+});
+
+/**
+ * Player ids on one team of the game on a court.
+ *
+ * @return list<int>
+ */
+function skillTeam(OpenPlaySession $session, string $court, int $team): array
+{
+    return $session->stackGames()
+        ->where('status', MatchStatus::InProgress)
+        ->where('resource_id', $session->resources()->where('name', $court)->sole()->id)
+        ->sole()
+        ->players()
+        ->where('team', $team)
+        ->pluck('player_id')
+        ->sort()
+        ->values()
+        ->all();
+}
+
+it('puts every level together when all levels mix, with the fairest teams', function () {
+    OpenPlayMatchingSettings::save(['mix_all_levels' => true, 'mix_advanced_intermediate' => false]);
+    $session = skillSession();
+    [$advanced, $beginner] = skillStack($session, 'ABBB');
+
+    expect(skillOnCourt($session))->toBe('ABBB');
+
+    // The advanced player is on a team of their own with one beginner.
+    $team = in_array($advanced, skillTeam($session, 'Court 1', 1), true) ? 1 : 2;
+    expect(skillTeam($session, 'Court 1', $team))->toHaveCount(2);
+});
+
+it('lets staff lock an advanced player in with a beginner when all levels mix', function () {
+    OpenPlayMatchingSettings::save(['mix_all_levels' => true]);
+    $session = skillSession(attributes: ['board_status' => OpenPlayBoardStatus::NotStarted]);
+    skillStack($session, 'AB');
+    [$one, $two] = $session->stackEntries()->orderBy('position')->get()->all();
+
+    app(OpenPlayStackService::class)->lockPartners($session, $one, $two->id);
+
+    expect($one->fresh()->partner_entry_id)->toBe($two->id);
+});
+
+it('puts the winners of two courts against each other, ahead of the line', function () {
+    OpenPlayMatchingSettings::save(['winners_play_winners' => true]);
+    $session = skillSession(courts: 2);
+    skillStack($session, 'BBBBBBBBBBBB');
+    $service = app(OpenPlayStackService::class);
+    $court1 = $session->resources()->where('name', 'Court 1')->sole();
+    $court2 = $session->resources()->where('name', 'Court 2')->sole();
+
+    $winners1 = skillTeam($session, 'Court 1', 1);
+    $winners2 = skillTeam($session, 'Court 2', 2);
+
+    // Court 1's winners wait for another winning team; the line refills Court 1.
+    $service->finishGame($session, $court1, 11, 5);
+
+    expect($session->stackEntries()->whereNotNull('won_game_id')->pluck('player_id')->sort()->values()->all())->toBe($winners1)
+        ->and(skillOnCourt($session, 'Court 1'))->toBe('BBBB')
+        ->and(skillTeam($session, 'Court 1', 1))->not->toContain(...$winners1);
+
+    $board = $service->board($session, forStaff: true);
+    expect(collect($board['waiting'])->where('winner', true)->pluck('playerId')->sort()->values()->all())->toBe($winners1);
+
+    // Court 2's winners play them straight away, as the teams they won with.
+    $service->finishGame($session, $court2, 4, 11);
+
+    $game = $session->stackGames()->where('status', MatchStatus::InProgress)->where('resource_id', $court2->id)->sole();
+
+    expect($game->winners_match)->toBeTrue()
+        ->and(skillTeam($session, 'Court 2', 1))->toBe($winners1)
+        ->and(skillTeam($session, 'Court 2', 2))->toBe($winners2)
+        ->and($session->stackEntries()->whereNotNull('won_game_id')->count())->toBe(0);
+
+    // Winners of a winners' game go back to the line with everyone else.
+    $service->finishGame($session, $court2, 11, 9);
+
+    expect($session->stackEntries()->whereNotNull('won_game_id')->count())->toBe(0)
+        ->and($session->stackGames()->where('status', MatchStatus::InProgress)->where('resource_id', $court2->id)->sole()->winners_match)->toBeFalse();
+});
+
+it('holds nobody when a game ends without a score, or the rule is off', function () {
+    $session = skillSession(courts: 2);
+    skillStack($session, 'BBBBBBBB');
+    $service = app(OpenPlayStackService::class);
+
+    $service->finishGame($session, $session->resources()->where('name', 'Court 1')->sole(), 11, 5);
+    expect($session->stackEntries()->whereNotNull('won_game_id')->count())->toBe(0);
+
+    OpenPlayMatchingSettings::save(['winners_play_winners' => true]);
+    $service->finishGame($session, $session->resources()->where('name', 'Court 2')->sole());
+    expect($session->stackEntries()->whereNotNull('won_game_id')->count())->toBe(0);
+});
+
+it('keeps winners of levels that may not mix apart, and sends a team nobody can face back to the line', function () {
+    OpenPlayMatchingSettings::save(['winners_play_winners' => true]);
+    $session = skillSession(courts: 2);
+    skillStack($session, 'BBBBAAAABBBBBBBB');
+    $service = app(OpenPlayStackService::class);
+    $court1 = $session->resources()->where('name', 'Court 1')->sole();
+    $court2 = $session->resources()->where('name', 'Court 2')->sole();
+
+    expect(skillOnCourt($session, 'Court 2'))->toBe('AAAA');
+    $advancedWinners = skillTeam($session, 'Court 2', 1);
+
+    $service->finishGame($session, $court2, 11, 0);
+    $beginnerWinners1 = skillTeam($session, 'Court 1', 1);
+    $service->finishGame($session, $court1, 11, 0);
+
+    // Two winning teams wait, but Advanced and Beginners never play.
+    expect($session->stackEntries()->whereNotNull('won_game_id')->count())->toBe(4)
+        ->and(skillOnCourt($session, 'Court 1'))->toBe('BBBB');
+
+    $beginnerWinners2 = skillTeam($session, 'Court 2', 1);
+    $service->finishGame($session, $court2, 11, 0);
+
+    // A new game has gone on each court since the advanced team won, with no
+    // one they may play: they rejoin the line. The beginners play each other.
+    expect($session->stackEntries()->whereIn('player_id', $advancedWinners)->whereNotNull('won_game_id')->count())->toBe(0)
+        ->and(skillTeam($session, 'Court 2', 1))->toBe($beginnerWinners1)
+        ->and(skillTeam($session, 'Court 2', 2))->toBe($beginnerWinners2);
+});
+
+it('lets go of waiting winners when the rule is turned off', function () {
+    OpenPlayMatchingSettings::save(['winners_play_winners' => true]);
+    $session = skillSession(courts: 2);
+    skillStack($session, 'BBBBBBBB');
+
+    app(OpenPlayStackService::class)->finishGame($session, $session->resources()->where('name', 'Court 1')->sole(), 11, 5);
+    expect($session->stackEntries()->whereNotNull('won_game_id')->count())->toBe(2);
+
+    $this->actingAs(skillStaff())->put(route('open-play.matching.update', $session), [
+        ...OpenPlayMatchingSettings::current()->toArray(),
+        'winners_play_winners' => false,
+    ])->assertSessionHasNoErrors();
+
+    expect($session->stackEntries()->whereNotNull('won_game_id')->count())->toBe(0);
 });

@@ -11,7 +11,7 @@ use Illuminate\Foundation\Http\FormRequest;
  */
 class UpdateOpenPlayAnnouncementsRequest extends FormRequest
 {
-    private const SWITCHES = ['enabled', 'full_names', 'say_score', 'say_result', 'say_court_call', 'say_next'];
+    private const SWITCHES = ['enabled', 'full_names', 'say_result', 'say_court_call', 'say_next'];
 
     private const WHOLE_NUMBERS = ['delay', 'volume', 'repeat'];
 

@@ -12,7 +12,8 @@ use Illuminate\Support\Collection;
  * the line it is given and changes nothing: OpenPlayStackService owns the
  * queue and the courts.
  *
- * Players only ever move down a level, and only one: a mixed game belongs to
+ * Unless every level may mix (see OpenPlayMatchingSettings::$mixAllLevels),
+ * players only ever move down a level, and only one: a mixed game belongs to
  * the lower of its two levels, so the players moving down can be at most half
  * of it. Within a level the order of the line is never changed: it arrives
  * already sorted, and only with players who may be called.
@@ -87,14 +88,40 @@ class PaddleMatchmaker
     }
 
     /**
+     * The next winners' game: the two winning teams waiting longest that may
+     * play each other, as they won — the teams are never reshuffled. Null
+     * when no two of them may.
+     *
+     * @param  list<list<OpenPlayStackEntry>>  $teams  Whole winning teams, longest waiting first.
+     * @return array{list<OpenPlayStackEntry>, list<OpenPlayStackEntry>}|null
+     */
+    public function winnersMatch(array $teams, OpenPlayMatchingSettings $settings): ?array
+    {
+        foreach ($teams as $index => $one) {
+            foreach (array_slice($teams, $index + 1) as $two) {
+                if ($this->refusal([$one, $two], $settings, override: false) === null) {
+                    return [$one, $two];
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * Why staff may not put these teams on a court together, or null when they
      * may. An override lifts the mixing rules, but never the last one:
-     * Advanced players and Beginners don't share a game.
+     * Advanced players and Beginners don't share a game — unless every level
+     * may mix.
      *
      * @param  array{list<OpenPlayStackEntry>, list<OpenPlayStackEntry>}  $teams
      */
     public function refusal(array $teams, OpenPlayMatchingSettings $settings, bool $override): ?string
     {
+        if ($settings->mixAllLevels) {
+            return null;
+        }
+
         $entries = array_merge(...$teams);
         $ranks = array_map(fn (OpenPlayStackEntry $entry): int => $this->level($entry)->rank(), $entries);
         $top = max($ranks);

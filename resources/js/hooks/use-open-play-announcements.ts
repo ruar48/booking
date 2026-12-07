@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 
 import { announcer } from '@/lib/announcer';
 import { announcementsFor } from '@/lib/open-play-announcements';
-import type { OpenPlayDisplay } from '@/types/booking';
+import type { AnnounceState } from '@/lib/open-play-announcements';
 
 const TICK_MS = 1000;
 
@@ -13,11 +13,12 @@ const ASLEEP_MS = 150000;
 const WAKING_MS = 30000;
 
 /**
- * Announces what changes on the live display, unless staff turned it off.
+ * Announces what changes on the staff board, unless staff turned it off
+ * (or, with `here` false, turned it off on this device only).
  * Nothing is said for the state the page opened with, nor for what was missed
  * while the device slept.
  */
-export function useOpenPlayAnnouncements(display: OpenPlayDisplay): void {
+export function useOpenPlayAnnouncements(display: AnnounceState, here = true): void {
     const previous = useRef(display);
     const wokeAt = useRef(0);
 
@@ -37,25 +38,25 @@ export function useOpenPlayAnnouncements(display: OpenPlayDisplay): void {
         };
     }, []);
 
-    const { enabled } = display.announcements;
+    const on = display.announcements.enabled && here;
 
     useEffect(() => {
-        if (!enabled) {
+        if (!on) {
             return;
         }
 
         announcer.start();
 
         return () => announcer.stop();
-    }, [enabled]);
+    }, [on]);
 
     useEffect(() => {
         const before = previous.current;
         previous.current = display;
-        announcer.configure(display.announcements);
 
-        if (before !== display && Date.now() - wokeAt.current > WAKING_MS) {
+        if (on && before !== display && Date.now() - wokeAt.current > WAKING_MS) {
+            announcer.configure(display.announcements);
             announcementsFor(before, display).forEach(announcer.say);
         }
-    }, [display]);
+    }, [display, on]);
 }

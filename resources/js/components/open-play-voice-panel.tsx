@@ -1,15 +1,28 @@
 import { router, useForm } from '@inertiajs/react';
 import { Play, Volume2 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
+import { useOpenPlayAnnouncements } from '@/hooks/use-open-play-announcements';
 import { announcer } from '@/lib/announcer';
+import { announceStateFromStack } from '@/lib/open-play-announcements';
 import { update as updateAnnouncements } from '@/routes/open-play/announcements';
-import type { AnnouncementSettings } from '@/types/booking';
+import type { AnnouncementSettings, OpenPlayStackBoard } from '@/types/booking';
+
+/** Per device: with several staff devices open, only one need speak. */
+const SPEAK_HERE_KEY = 'open-play.voice.speak-here';
+
+function readSpeakHere(): boolean {
+    try {
+        return window.localStorage.getItem(SPEAK_HERE_KEY) !== 'off';
+    } catch {
+        return true;
+    }
+}
 
 /** Everything but the on/off switch, which takes effect at once. */
 type VoiceForm = Omit<AnnouncementSettings, 'enabled'>;
@@ -31,20 +44,45 @@ const sliders: {
     { key: 'volume', label: 'Volume', min: 10, max: 100, step: 10, show: (value) => `${value}%` },
 ];
 
-const switches: { key: 'full_names' | 'say_score' | 'say_result' | 'say_court_call' | 'say_next'; label: string }[] = [
-    { key: 'say_score', label: 'Show score: say the score' },
-    { key: 'say_result', label: 'Game done: say the winners' },
+const switches: { key: 'full_names' | 'say_result' | 'say_court_call' | 'say_next'; label: string }[] = [
+    { key: 'say_result', label: 'Game done: say who won (no score)' },
     { key: 'say_court_call', label: 'Game done: call players to the court' },
     { key: 'say_next', label: 'Game done: who gets ready next' },
     { key: 'full_names', label: 'Always add the last initial' },
 ];
 
-/** Staff's controls for the voice on every device showing the live display. */
-export function OpenPlayVoicePanel({ sessionId, settings }: { sessionId: number; settings: AnnouncementSettings }) {
+/**
+ * Staff's controls for the voice. Only staff devices speak (the TV display
+ * stays silent), each call the moment staff's tap comes back.
+ */
+export function OpenPlayVoicePanel({
+    sessionId,
+    board,
+    settings,
+}: {
+    sessionId: number;
+    board: OpenPlayStackBoard;
+    settings: AnnouncementSettings;
+}) {
     const { enabled, ...voice } = settings;
     const { data, setData, put, processing, isDirty, setDefaults } = useForm<VoiceForm>(voice);
     const [switching, setSwitching] = useState(false);
+    const [speakHere, setSpeakHere] = useState(readSpeakHere);
     const url = updateAnnouncements(sessionId).url;
+
+    const live = useMemo(() => announceStateFromStack(sessionId, board, settings), [sessionId, board, settings]);
+
+    useOpenPlayAnnouncements(live, speakHere);
+
+    const chooseSpeakHere = (checked: boolean) => {
+        setSpeakHere(checked);
+
+        try {
+            window.localStorage.setItem(SPEAK_HERE_KEY, checked ? 'on' : 'off');
+        } catch {
+            // Private mode: it lasts until the page is left, that's all.
+        }
+    };
 
     // The test voice stays off outside the test.
     useEffect(() => () => announcer.stop(), []);
@@ -82,13 +120,30 @@ export function OpenPlayVoicePanel({ sessionId, settings }: { sessionId: number;
                         <Volume2 className="size-4" />
                         Voice
                     </h3>
-                    <p className="text-xs text-muted-foreground">{enabled ? 'On for all devices' : 'Off for all devices'}</p>
+                    <p className="text-xs text-muted-foreground">{enabled ? 'On for staff devices · the TV stays silent' : 'Off for staff devices'}</p>
                 </div>
                 <Switch
                     aria-label="Voice announcements"
                     checked={enabled}
                     disabled={switching}
                     onCheckedChange={toggle}
+                />
+            </div>
+
+            <div className="flex items-center justify-between gap-3">
+                <div>
+                    <Label htmlFor="voice-speak-here" className="font-normal">
+                        Speak on this device
+                    </Label>
+                    <p className="text-xs text-muted-foreground">
+                        Instantly, as you tap. Turn off on other staff devices so only one speaks.
+                    </p>
+                </div>
+                <Switch
+                    id="voice-speak-here"
+                    checked={speakHere}
+                    disabled={!enabled}
+                    onCheckedChange={chooseSpeakHere}
                 />
             </div>
 

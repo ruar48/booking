@@ -111,6 +111,7 @@ export function CourtPanel({ court, playersPerCourt }: { court: DisplayCourt; pl
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-xl font-extrabold 2xl:text-4xl">{court.name}</h2>
                 <div className="flex flex-wrap items-center gap-2">
+                    {court.game?.winnersMatch && <Pill tone="gold">Winners match</Pill>}
                     {levels.length > 1 && <Pill tone="purple">Mixed match</Pill>}
                     <Pill tone={status.tone}>{status.label}</Pill>
                 </div>
@@ -240,7 +241,9 @@ export function QueueList({ queue, level }: { queue: DisplayQueuePlayer[]; level
                             )}
                         </div>
                         <div className="flex flex-col items-end gap-1">
-                            <Pill tone={player.nextUp ? 'blue' : 'gray'}>{player.nextUp ? 'Next up' : player.resting ? 'Resting' : 'Waiting'}</Pill>
+                            <Pill tone={player.nextUp ? 'blue' : player.winner ? 'gold' : 'gray'}>
+                                {player.nextUp ? 'Next up' : player.winner ? 'Winner' : player.resting ? 'Resting' : 'Waiting'}
+                            </Pill>
                             {waited !== null && (
                                 <span className="text-xs text-slate-500 tabular-nums 2xl:text-base">
                                     {formatElapsed(waited)}

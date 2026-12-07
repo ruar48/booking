@@ -104,6 +104,10 @@ function pairing(one: StackPlayer, two: StackPlayer, board: Board): { blocked: b
     const low = Math.min(...ranks);
     const gap = Math.max(...ranks) - low;
 
+    if (board.matching?.mix_all_levels) {
+        return { blocked: false, note: null };
+    }
+
     if (gap > 1) {
         return { blocked: true, note: 'Advanced and Beginner players never share a game.' };
     }
