@@ -22,7 +22,6 @@ import {
     assign as assignCourt,
     call as callNext,
     finish as finishCourt,
-    score as updateScore,
 } from '@/routes/open-play/courts';
 import type { OpenPlayStackBoard as Board, StackCourt } from '@/types/booking';
 
@@ -32,7 +31,8 @@ type Props = { sessionId: number; court: StackCourt; board: Board };
 
 /**
  * Staff's controls for one court. Key it by the game number: the score boxes
- * belong to one game.
+ * belong to one game. The final score is sent with "Game done", for the
+ * leaderboard.
  *
  * @param hideCallNext The next-game builder calls the court instead.
  */
@@ -85,14 +85,6 @@ export function OpenPlayCourtControls({ sessionId, court, board, hideCallNext = 
                             />
                         </div>
                     ))}
-                    <Button
-                        type="button"
-                        variant="outline"
-                        disabled={busy || scores[0] === '' || scores[1] === ''}
-                        onClick={() => router.patch(updateScore([sessionId, court.id]).url, payload, options)}
-                    >
-                        Show score
-                    </Button>
                 </div>
             )}
 
