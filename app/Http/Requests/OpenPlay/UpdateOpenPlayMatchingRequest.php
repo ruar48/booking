@@ -4,12 +4,16 @@ namespace App\Http\Requests\OpenPlay;
 
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 /**
  * Changing the matching rules every paddle-stacking session follows.
  */
 class UpdateOpenPlayMatchingRequest extends FormRequest
 {
+    /** Minutes, as offered in the Skill matching card. 0: no limit. */
+    public const MAX_WAIT_CHOICES = [0, 10, 15, 20, 30, 45];
+
     public function authorize(): bool
     {
         return $this->user()->can('configureMatching', $this->route('open_play'));
@@ -33,6 +37,8 @@ class UpdateOpenPlayMatchingRequest extends FormRequest
             'average_latecomers' => ['required', 'boolean'],
             'mix_all_levels' => ['required', 'boolean'],
             'winners_play_winners' => ['required', 'boolean'],
+            'max_wait_minutes' => ['required', 'integer', Rule::in(self::MAX_WAIT_CHOICES)],
+            'mix_up_players' => ['required', 'boolean'],
         ];
     }
 
@@ -42,8 +48,11 @@ class UpdateOpenPlayMatchingRequest extends FormRequest
     public function settings(): array
     {
         $validated = $this->validated();
-        $gap = (int) $validated['max_team_gap'];
 
-        return [...array_map(fn ($value): bool => (bool) $value, $validated), 'max_team_gap' => $gap];
+        return [
+            ...array_map(fn ($value): bool => (bool) $value, $validated),
+            'max_team_gap' => (int) $validated['max_team_gap'],
+            'max_wait_minutes' => (int) $validated['max_wait_minutes'],
+        ];
     }
 }

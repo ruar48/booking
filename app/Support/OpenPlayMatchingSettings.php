@@ -53,6 +53,17 @@ final readonly class OpenPlayMatchingSettings
          * the line.
          */
         public bool $winnersPlayWinners = false,
+        /**
+         * Whoever has waited this many minutes plays in the next game they
+         * may, ahead of everyone — winners waiting too. 0: no limit.
+         */
+        public int $maxWaitMinutes = 20,
+        /**
+         * Keep groups changing: prefer players who weren't just in the same
+         * game, and draw teams at random, avoiding last game's partners.
+         * Off: the next players in line, on the most even teams.
+         */
+        public bool $mixUpPlayers = true,
     ) {}
 
     public static function current(): self
@@ -78,6 +89,8 @@ final readonly class OpenPlayMatchingSettings
             averageLatecomers: (bool) ($saved['average_latecomers'] ?? $defaults->averageLatecomers),
             mixAllLevels: (bool) ($saved['mix_all_levels'] ?? $defaults->mixAllLevels),
             winnersPlayWinners: (bool) ($saved['winners_play_winners'] ?? $defaults->winnersPlayWinners),
+            maxWaitMinutes: (int) ($saved['max_wait_minutes'] ?? $defaults->maxWaitMinutes),
+            mixUpPlayers: (bool) ($saved['mix_up_players'] ?? $defaults->mixUpPlayers),
         );
     }
 
@@ -110,6 +123,8 @@ final readonly class OpenPlayMatchingSettings
             'average_latecomers' => $this->averageLatecomers,
             'mix_all_levels' => $this->mixAllLevels,
             'winners_play_winners' => $this->winnersPlayWinners,
+            'max_wait_minutes' => $this->maxWaitMinutes,
+            'mix_up_players' => $this->mixUpPlayers,
         ];
     }
 }

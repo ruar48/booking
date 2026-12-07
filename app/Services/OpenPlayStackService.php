@@ -20,6 +20,7 @@ use App\Models\User;
 use App\Services\OpenPlay\OpenPlayDisplayService;
 use App\Services\OpenPlay\PaddleGameService;
 use App\Services\OpenPlay\PaddleMatchmaker;
+use App\Services\OpenPlay\RecentGames;
 use App\Support\OpenPlayAnnouncementSettings;
 use App\Support\OpenPlayMatchingSettings;
 use Closure;
@@ -123,6 +124,37 @@ class OpenPlayStackService
 
         $this->locked($session, function () use ($session, $playerId): void {
             $this->placeAtBack($session, $playerId);
+            $this->fillCourts($session);
+        });
+    }
+
+    /**
+     * "Not yet": a waiting player who isn't ready to play keeps their place in
+     * line, but isn't called — the next player who may fills in. "Ready" lets
+     * them be called again; their wait starts over, so the time they asked to
+     * sit doesn't make them overdue.
+     *
+     * @throws OpenPlayStackException
+     */
+    public function hold(OpenPlaySession $session, OpenPlayStackEntry $entry, bool $onHold): void
+    {
+        $this->assertPaddleStacking($session);
+
+        $this->locked($session, function () use ($session, $entry, $onHold): void {
+            if ($entry->refresh()->status !== OpenPlayStackStatus::Waiting) {
+                throw new OpenPlayStackException(__('Only players waiting in line can be held back.'));
+            }
+
+            if ($entry->on_hold === $onHold) {
+                return;
+            }
+
+            $entry->update([
+                'on_hold' => $onHold,
+                'times_skipped' => 0,
+                'waiting_since' => $onHold ? $entry->waiting_since : now(),
+            ]);
+
             $this->fillCourts($session);
         });
     }
@@ -680,7 +712,8 @@ class OpenPlayStackService
         $byId = $entries->keyBy('id');
 
         $inLine = $this->inCallingOrder($byStatus->get(OpenPlayStackStatus::Waiting->value, collect()), $settings);
-        $held = $this->heldWinners($session, $this->matchable($session, $inLine), $settings);
+        $callable = $this->matchable($session, $inLine)->reject(fn (OpenPlayStackEntry $entry): bool => $entry->on_hold)->values();
+        $held = $this->heldWinners($session, $callable, $settings);
         $heldIds = collect($held)->flatten(1)->pluck('id');
         $winner = fn (OpenPlayStackEntry $entry): bool => $heldIds->contains($entry->id);
 
@@ -689,24 +722,36 @@ class OpenPlayStackService
             && ! $winner($entry)
             && ($entry->isResting($latestGame) || $byId->get($entry->partner_entry_id)?->isResting($latestGame));
 
-        // The order they would be called in: winners waiting first, players resting last.
+        $overdue = fn (OpenPlayStackEntry $entry): bool => ! $entry->on_hold
+            && ! $winner($entry)
+            && ! $resting($entry)
+            && $this->matchmaker->isOverdue($entry, $settings);
+
+        // The order they would be called in: whoever waited too long first,
+        // longest first; then winners waiting; players resting last.
         $waiting = $inLine
-            ->sortBy(fn (OpenPlayStackEntry $entry): int => $winner($entry) ? 0 : ($resting($entry) ? 2 : 1))
+            ->sortBy(fn (OpenPlayStackEntry $entry): array => match (true) {
+                $overdue($entry) => [0, $entry->waiting_since?->getTimestamp() ?? 0],
+                $winner($entry) => [1, 0],
+                $resting($entry) => [3, 0],
+                default => [2, 0],
+            })
             ->values();
         $phase = $session->boardPhase();
         $freeCourts = max(1, $courts->filter(fn (array $court): bool => $court['players'] === [])->count());
-        $winnersGame = $phase === OpenPlayBoardStatus::Live ? $this->matchmaker->winnersMatch($held, $settings) : null;
-        $next = [];
-
-        if ($winnersGame !== null) {
-            $next[] = array_merge(...$winnersGame);
-            $freeCourts--;
-        }
-
-        if ($phase === OpenPlayBoardStatus::Live && $freeCourts > 0) {
-            $line = $this->matchable($session, $waiting)->reject($resting)->reject($winner)->values();
-            $next = [...$next, ...$this->matchmaker->plan($line, $size, $freeCourts, $settings)];
-        }
+        $next = $phase === OpenPlayBoardStatus::Live
+            ? array_map(
+                fn (array $game): array => array_merge(...$game['teams']),
+                $this->upcoming(
+                    $callable->reject($resting)->values(),
+                    $held,
+                    $size,
+                    $freeCourts,
+                    $settings,
+                    $this->recentGames($session, $callable, $settings),
+                ),
+            )
+            : [];
 
         $board = [
             'status' => $phase->value,
@@ -717,6 +762,8 @@ class OpenPlayStackService
                 ...$this->present($entry),
                 'resting' => $resting($entry),
                 'winner' => $winner($entry),
+                'overdue' => $overdue($entry),
+                'onHold' => $entry->on_hold,
                 'gamesCredit' => $settings->fewestGamesFirst && $settings->averageLatecomers ? $entry->games_credit : 0,
             ])->values()->all(),
             // Entry ids of the groups the next free courts would get.
@@ -788,6 +835,7 @@ class OpenPlayStackService
             'waiting_since' => now(),
             'times_skipped' => 0,
             'won_game_id' => null,
+            'on_hold' => false,
         ])->save();
     }
 
@@ -824,32 +872,107 @@ class OpenPlayStackService
      */
     private function callNextGroup(OpenPlaySession $session, Resource $court, OpenPlayMatchingSettings $settings, array $justFinished = []): bool
     {
-        $callable = $this->callablePlayers($session, $settings);
+        $callable = $this->callablePlayers($session, $settings)->reject(fn (OpenPlayStackEntry $entry): bool => $entry->on_hold)->values();
         $held = $this->heldWinners($session, $callable, $settings);
-
-        // Two winning teams go on before the line, straight from their wins.
-        if (($teams = $this->matchmaker->winnersMatch($held, $settings)) !== null) {
-            $this->putOnCourt($session, $court, $teams, collect(), winnersMatch: true);
-
-            return true;
-        }
-
-        $heldIds = collect($held)->flatten(1)->pluck('id');
-        $line = $this->rested($session, $callable->whereNotIn('id', $heldIds)->values(), $settings);
+        $line = $this->rested($session, $callable, $settings);
 
         if (! $settings->allowBackToBack) {
             $line = $line->whereNotIn('id', $justFinished)->values();
         }
 
-        $teams = $this->matchmaker->next($line, $session->team_size->playersPerCourt(), $settings);
+        $size = $session->team_size->playersPerCourt();
+        $game = $this->upcoming($line, $held, $size, 1, $settings, $this->recentGames($session, $callable, $settings))[0] ?? null;
 
-        if ($teams === null) {
+        if ($game === null) {
             return false;
         }
 
-        $this->putOnCourt($session, $court, $teams, $line);
+        $heldIds = collect($held)->flatten(1)->pluck('id');
+        $this->putOnCourt($session, $court, $game['teams'], $game['winners'] ? collect() : $line->whereNotIn('id', $heldIds)->values(), $game['winners']);
 
         return true;
+    }
+
+    /**
+     * The games the next free courts would get, in the order they'd be called.
+     * Two winning teams go on before the line, straight from their wins —
+     * unless someone in line has waited too long: they play first.
+     *
+     * @param  Collection<int, OpenPlayStackEntry>  $line  Rested players who may be called, in calling order.
+     * @param  list<list<OpenPlayStackEntry>>  $held  Whole winning teams waiting; they need no rest.
+     * @return list<array{teams: array{list<OpenPlayStackEntry>, list<OpenPlayStackEntry>}, winners: bool}>
+     */
+    private function upcoming(Collection $line, array $held, int $size, int $courts, OpenPlayMatchingSettings $settings, RecentGames $recent): array
+    {
+        $games = [];
+
+        while (count($games) < $courts) {
+            $heldIds = collect($held)->flatten(1)->pluck('id');
+            $others = $line->whereNotIn('id', $heldIds)->values();
+            $overdue = $others->contains(fn (OpenPlayStackEntry $entry): bool => $this->matchmaker->isOverdue($entry, $settings));
+            $winners = $this->matchmaker->winnersMatch($held, $settings);
+            $teams = $winners === null || $overdue ? $this->matchmaker->next($others, $size, $settings, $recent) : null;
+
+            if ($teams !== null) {
+                $games[] = ['teams' => $teams, 'winners' => false];
+            } elseif ($winners !== null) {
+                $games[] = ['teams' => $winners, 'winners' => true];
+            } else {
+                break;
+            }
+
+            $called = collect(end($games)['teams'])->flatten(1)->pluck('id');
+            $line = $line->whereNotIn('id', $called)->values();
+            $held = array_values(array_filter($held, fn (array $team): bool => ! $called->contains($team[0]->id)));
+        }
+
+        return $games;
+    }
+
+    /**
+     * Who the players in line were with in their last game, when the venue
+     * mixes players up. The seed changes with every game called.
+     *
+     * @param  Collection<int, OpenPlayStackEntry>  $entries
+     */
+    private function recentGames(OpenPlaySession $session, Collection $entries, OpenPlayMatchingSettings $settings): RecentGames
+    {
+        $seed = $session->id * 100000 + $this->games->latestNumber($session);
+
+        if (! $settings->mixUpPlayers || $entries->isEmpty()) {
+            return new RecentGames(seed: $seed);
+        }
+
+        $entryOf = $entries->pluck('id', 'player_id');
+        $with = [];
+        $partners = [];
+
+        $games = $session->stackGames()
+            ->with('players:id,open_play_match_id,player_id,team')
+            ->where('status', MatchStatus::Completed)
+            ->orderByDesc('completed_at')
+            ->orderByDesc('id')
+            ->limit(max(10, $entries->count()))
+            ->get();
+
+        // Newest first: each player's first game seen is their last one.
+        foreach ($games as $game) {
+            foreach ($game->players as $player) {
+                $id = $entryOf->get($player->player_id);
+
+                if ($id === null || isset($with[$id])) {
+                    continue;
+                }
+
+                $others = $game->players->where('player_id', '!=', $player->player_id);
+                $toEntries = fn (Collection $players): array => $players->map(fn ($other): ?int => $entryOf->get($other->player_id))->filter()->values()->all();
+
+                $with[$id] = $toEntries($others);
+                $partners[$id] = $toEntries($others->where('team', $player->team));
+            }
+        }
+
+        return new RecentGames($with, $partners, $seed);
     }
 
     /**
@@ -874,6 +997,7 @@ class OpenPlayStackService
             'resource_id' => $court->id,
             'times_skipped' => 0,
             'won_game_id' => null,
+            'on_hold' => false,
         ]);
 
         // Everyone in line ahead of the last player called was passed over.
@@ -1104,6 +1228,7 @@ class OpenPlayStackService
             'resource_id' => null,
             'partner_entry_id' => null,
             'won_game_id' => null,
+            'on_hold' => false,
         ]);
 
         $session->fresh()->update(['board_status' => OpenPlayBoardStatus::Ended]);

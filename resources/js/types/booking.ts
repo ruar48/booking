@@ -70,6 +70,10 @@ export type StackPlayer = {
     resting?: boolean;
     /** Won their game, and waits with their team to face the next winners. */
     winner?: boolean;
+    /** Waited longer than the venue allows: plays in the next game they may. */
+    overdue?: boolean;
+    /** Staff's "Not yet": keeps their place, but isn't called. */
+    onHold?: boolean;
     /** Waiting: extra games a latecomer is counted as having played. */
     gamesCredit?: number;
 };
@@ -124,6 +128,9 @@ export type MatchingSettings = {
     average_latecomers: boolean;
     mix_all_levels: boolean;
     winners_play_winners: boolean;
+    /** 0: no limit. */
+    max_wait_minutes: number;
+    mix_up_players: boolean;
 };
 
 /** Mirror of App\Enums\OpenPlayBoardStatus. */
@@ -159,7 +166,14 @@ export type DisplayPlayer = {
     gamesPlayed: number;
 };
 
-export type DisplayQueuePlayer = DisplayPlayer & { nextUp: boolean; resting: boolean; winner: boolean; gamesCredit: number };
+export type DisplayQueuePlayer = DisplayPlayer & {
+    nextUp: boolean;
+    resting: boolean;
+    winner: boolean;
+    overdue: boolean;
+    onHold: boolean;
+    gamesCredit: number;
+};
 
 export type DisplayCourt = {
     id: number;

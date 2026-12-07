@@ -25,6 +25,7 @@ use Illuminate\Support\Carbon;
  * @property int|null $rests_through_game
  * @property int|null $partner_entry_id Locked-in partner, who points back.
  * @property int|null $won_game_id While waiting to face another winning team: the game they won.
+ * @property bool $on_hold In line, but not ready to be called yet: staff's "Not yet".
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -41,6 +42,7 @@ use Illuminate\Support\Carbon;
     'rests_through_game',
     'partner_entry_id',
     'won_game_id',
+    'on_hold',
 ])]
 class OpenPlayStackEntry extends Model
 {
@@ -55,6 +57,7 @@ class OpenPlayStackEntry extends Model
             'games_credit' => 'integer',
             'rests_through_game' => 'integer',
             'won_game_id' => 'integer',
+            'on_hold' => 'boolean',
         ];
     }
 

@@ -31,6 +31,7 @@ Route::prefix('open-play/{open_play}')->name('open-play.')->group(function () {
     Route::post('stack', [OpenPlayStackController::class, 'store'])->name('stack.store');
     Route::post('stack/everyone', [OpenPlayStackController::class, 'storeEveryone'])->name('stack.everyone');
     Route::delete('stack/{stackEntry}', [OpenPlayStackController::class, 'destroy'])->scopeBindings()->name('stack.destroy');
+    Route::patch('stack/{stackEntry}/hold', [OpenPlayStackController::class, 'hold'])->scopeBindings()->name('stack.hold');
     Route::put('stack/{stackEntry}/partner', [OpenPlayStackController::class, 'lockPartners'])->scopeBindings()->name('stack.partner.lock');
     Route::delete('stack/{stackEntry}/partner', [OpenPlayStackController::class, 'unlockPartners'])->scopeBindings()->name('stack.partner.unlock');
     Route::patch('players/{player}/level', [OpenPlayStackController::class, 'updateLevel'])->name('players.level.update');

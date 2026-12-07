@@ -6,6 +6,7 @@ use App\Exceptions\OpenPlayStackException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\OpenPlay\AssignPaddleCourtRequest;
 use App\Http\Requests\OpenPlay\FinishPaddleGameRequest;
+use App\Http\Requests\OpenPlay\HoldStackEntryRequest;
 use App\Http\Requests\OpenPlay\LockPartnersRequest;
 use App\Http\Requests\OpenPlay\PaddleLiveScoreRequest;
 use App\Http\Requests\OpenPlay\PaddleResultRequest;
@@ -68,6 +69,16 @@ class OpenPlayStackController extends Controller
         return $this->attempt(
             fn () => $this->stackService->sitOut($open_play, $stackEntry),
             __('Player is sitting out.'),
+        );
+    }
+
+    public function hold(HoldStackEntryRequest $request, OpenPlaySession $open_play, OpenPlayStackEntry $stackEntry): RedirectResponse
+    {
+        $onHold = $request->boolean('on_hold');
+
+        return $this->attempt(
+            fn () => $this->stackService->hold($open_play, $stackEntry, $onHold),
+            $onHold ? __('Kept their place, but they won\'t be called yet.') : __('Ready to be called again.'),
         );
     }
 

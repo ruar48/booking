@@ -1,5 +1,5 @@
 import { router } from '@inertiajs/react';
-import { CalendarDays, Clock, Layers, Lock, LockOpen, LogOut, MapPin, Plus, UserPlus, Users } from 'lucide-react';
+import { CalendarDays, Clock, Layers, Lock, LockOpen, LogOut, MapPin, Pause, Play, Plus, UserPlus, Users } from 'lucide-react';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 
@@ -21,6 +21,7 @@ import { destroy as pullMyPaddle, store as stackMyPaddle } from '@/routes/open-p
 import {
     destroy as sitOut,
     everyone as stackEveryone,
+    hold as holdPlayer,
     store as stackPlayer,
 } from '@/routes/open-play/stack';
 import { unlock as unlockPartners } from '@/routes/open-play/stack/partner';
@@ -167,6 +168,32 @@ export function OpenPlayStackBoard({ session, board, staff = false, myPlayerId =
                                             action={
                                                 staff ? (
                                                     <div className="flex shrink-0 items-center">
+                                                        <Button
+                                                            type="button"
+                                                            size="sm"
+                                                            variant="ghost"
+                                                            className={cn('text-muted-foreground', player.onHold && 'text-amber-700 dark:text-amber-300')}
+                                                            title={
+                                                                player.onHold
+                                                                    ? 'Let them be called again'
+                                                                    : 'Not ready to play: keeps their place, and the next player fills in'
+                                                            }
+                                                            disabled={busy === `hold-${player.id}`}
+                                                            onClick={() =>
+                                                                run(`hold-${player.id}`, (options) =>
+                                                                    router.patch(
+                                                                        holdPlayer([session.id, player.id]).url,
+                                                                        { on_hold: !player.onHold },
+                                                                        { ...visit, ...options },
+                                                                    ),
+                                                                )
+                                                            }
+                                                        >
+                                                            {player.onHold ? <Play className="size-4" /> : <Pause className="size-4" />}
+                                                            <span className="sr-only sm:not-sr-only">
+                                                                {player.onHold ? 'Ready' : 'Not yet'}
+                                                            </span>
+                                                        </Button>
                                                         {doubles && (
                                                             <Button
                                                                 type="button"
@@ -540,6 +567,16 @@ function PlayerRow({
                     {player.winner && (
                         <Badge variant="secondary" className="bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-100">
                             Winner · waiting for winners
+                        </Badge>
+                    )}
+                    {player.overdue && (
+                        <Badge variant="secondary" className="bg-rose-100 text-rose-800 dark:bg-rose-900 dark:text-rose-100">
+                            Waited long · plays next
+                        </Badge>
+                    )}
+                    {player.onHold && (
+                        <Badge variant="secondary" className="bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-100">
+                            Not yet
                         </Badge>
                     )}
                     {player.resting && <Badge variant="secondary">Resting</Badge>}

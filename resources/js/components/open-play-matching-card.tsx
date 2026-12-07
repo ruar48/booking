@@ -10,7 +10,12 @@ import { Switch } from '@/components/ui/switch';
 import { update as updateMatching } from '@/routes/open-play/matching';
 import type { MatchingSettings } from '@/types/booking';
 
-const switches: { key: Exclude<keyof MatchingSettings, 'max_team_gap'>; label: string; hint: string }[] = [
+const switches: { key: Exclude<keyof MatchingSettings, 'max_team_gap' | 'max_wait_minutes'>; label: string; hint: string }[] = [
+    {
+        key: 'mix_up_players',
+        label: 'Mix up players',
+        hint: "Groups keep changing: people who were just in a game together aren't called together again when someone else near the front can play, and teams are drawn at random, avoiding last game's partners.",
+    },
     {
         key: 'mix_all_levels',
         label: 'Mix all levels',
@@ -105,6 +110,31 @@ export function OpenPlayMatchingCard({ sessionId, settings }: { sessionId: numbe
                             />
                         </div>
                     ))}
+                    <div className="flex items-start justify-between gap-4">
+                        <div>
+                            <Label htmlFor="matching-wait">Longest wait</Label>
+                            <p className="text-xs text-muted-foreground">
+                                Whoever has waited this long plays in the next game they can, ahead of everyone —
+                                winners waiting too.
+                            </p>
+                        </div>
+                        <Select
+                            value={String(data.max_wait_minutes)}
+                            onValueChange={(value) => setData('max_wait_minutes', Number(value))}
+                        >
+                            <SelectTrigger id="matching-wait" className="w-40 shrink-0">
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                {[10, 15, 20, 30, 45].map((minutes) => (
+                                    <SelectItem key={minutes} value={String(minutes)}>
+                                        {minutes} minutes
+                                    </SelectItem>
+                                ))}
+                                <SelectItem value="0">No limit</SelectItem>
+                            </SelectContent>
+                        </Select>
+                    </div>
                     <div className="flex items-start justify-between gap-4">
                         <div>
                             <Label htmlFor="matching-gap">Maximum skill gap between teams</Label>
