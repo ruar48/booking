@@ -11,7 +11,7 @@ use Random\Randomizer;
  * mix people up: by stack entry id, everyone else in that game, and their
  * partner(s) in it.
  *
- * Also the seed teams are drawn with. It changes with every game called, so
+ * Also the seed games and teams are drawn with. It changes with every game called, so
  * the board shows the very teams that will be called, until something changes.
  */
 final readonly class RecentGames
@@ -25,6 +25,12 @@ final readonly class RecentGames
         private array $partners = [],
         private int $seed = 0,
     ) {}
+
+    /** The same, with the seed there will be once this many more games are called. */
+    public function after(int $games): self
+    {
+        return new self($this->with, $this->partners, $this->seed + $games);
+    }
 
     /**
      * These in an order that is random, but the same for the same seed and

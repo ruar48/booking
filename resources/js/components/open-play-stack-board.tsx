@@ -569,7 +569,12 @@ function PlayerRow({
                             Winner · waiting for winners
                         </Badge>
                     )}
-                    {player.overdue && (
+                    {player.playsNext && (
+                        <Badge variant="secondary" className="bg-sky-100 text-sky-800 dark:bg-sky-900 dark:text-sky-100">
+                            Missed the draw · plays next
+                        </Badge>
+                    )}
+                    {player.overdue && !player.playsNext && (
                         <Badge variant="secondary" className="bg-rose-100 text-rose-800 dark:bg-rose-900 dark:text-rose-100">
                             Waited long · plays next
                         </Badge>

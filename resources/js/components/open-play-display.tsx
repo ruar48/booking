@@ -241,14 +241,14 @@ export function QueueList({ queue, level }: { queue: DisplayQueuePlayer[]; level
                             )}
                         </div>
                         <div className="flex flex-col items-end gap-1">
-                            <Pill tone={player.nextUp ? 'blue' : player.winner ? 'gold' : player.overdue ? 'purple' : 'gray'}>
+                            <Pill tone={player.nextUp ? 'blue' : player.winner ? 'gold' : player.playsNext || player.overdue ? 'purple' : 'gray'}>
                                 {player.nextUp
                                     ? 'Next up'
                                     : player.onHold
                                       ? 'Not yet'
                                       : player.winner
                                         ? 'Winner'
-                                        : player.overdue
+                                        : player.playsNext || player.overdue
                                           ? 'Plays next'
                                           : player.resting
                                             ? 'Resting'

@@ -26,6 +26,7 @@ use Illuminate\Support\Carbon;
  * @property int|null $partner_entry_id Locked-in partner, who points back.
  * @property int|null $won_game_id While waiting to face another winning team: the game they won.
  * @property bool $on_hold In line, but not ready to be called yet: staff's "Not yet".
+ * @property int|null $missed_draw_game Number of the game they were in the draw for but not picked, until they play.
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -43,6 +44,7 @@ use Illuminate\Support\Carbon;
     'partner_entry_id',
     'won_game_id',
     'on_hold',
+    'missed_draw_game',
 ])]
 class OpenPlayStackEntry extends Model
 {
@@ -58,6 +60,7 @@ class OpenPlayStackEntry extends Model
             'rests_through_game' => 'integer',
             'won_game_id' => 'integer',
             'on_hold' => 'boolean',
+            'missed_draw_game' => 'integer',
         ];
     }
 
@@ -75,6 +78,12 @@ class OpenPlayStackEntry extends Model
     public function isResting(int $latestGame): bool
     {
         return $this->rests_through_game !== null && $this->rests_through_game >= $latestGame;
+    }
+
+    /** Left out of a draw, so the next game they may play must include them. */
+    public function missedDraw(): bool
+    {
+        return $this->missed_draw_game !== null;
     }
 
     public function openPlaySession(): BelongsTo

@@ -129,7 +129,7 @@ it('only lines players up by default, leaving staff to choose who goes on court'
 
 it('sends finished players to the back of the line and calls the next group', function () {
     // Six players can't fill the court again without going back-to-back.
-    OpenPlayMatchingSettings::save(['allow_back_to_back' => true]);
+    OpenPlayMatchingSettings::save(['allow_back_to_back' => true, 'mix_up_players' => false]);
     $session = stackSession(courts: 1);
     [$p1, $p2, $p3, $p4, $p5, $p6] = stackRegister($session, 6)->pluck('id')->all();
     $staff = stackStaff();

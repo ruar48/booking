@@ -317,8 +317,8 @@ class OpenPlayStackService
 
     /**
      * The game on a court has ended: its result is recorded (with no score,
-     * as a game with no winner), its players go to the back of the line in
-     * the order they came on, and the next group is called. When winners
+     * as a game with no winner), its players go to the back of the line
+     * (see inReturnOrder()), and the next group is called. When winners
      * play winners, the winning team waits there to face the next one.
      *
      * @throws OpenPlayStackException
@@ -343,10 +343,11 @@ class OpenPlayStackService
                 throw new OpenPlayStackException(__('This game has no recorded teams. Finish it without a score.'));
             }
 
+            $settings = OpenPlayMatchingSettings::current();
             $position = $this->nextPosition($session);
             $latestGame = $this->games->latestNumber($session);
 
-            foreach ($players as $entry) {
+            foreach ($this->inReturnOrder($game, $players, $settings) as $entry) {
                 $entry->update([
                     'status' => OpenPlayStackStatus::Waiting,
                     'rests_through_game' => $latestGame,
@@ -357,8 +358,6 @@ class OpenPlayStackService
                     'games_played' => $entry->games_played + 1,
                 ]);
             }
-
-            $settings = OpenPlayMatchingSettings::current();
 
             if ($game !== null && $settings->winnersPlayWinners) {
                 $this->holdWinners($session, $game, $players);
@@ -509,7 +508,12 @@ class OpenPlayStackService
                 ]));
             }
 
-            $this->putOnCourt($session, $court, $teams, $this->rested($session, $line, $settings));
+            $rested = $this->rested($session, $line, $settings);
+            $ready = $rested->reject(fn (OpenPlayStackEntry $entry): bool => $entry->on_hold);
+            $held = collect($this->heldWinners($session, $ready, $settings))->flatten(1)->pluck('id');
+
+            $this->promiseNextGame($session, $ready->whereNotIn('id', $held)->values(), $teams, $settings);
+            $this->putOnCourt($session, $court, $teams, $rested);
             $this->fillCourts($session);
         });
     }
@@ -725,16 +729,28 @@ class OpenPlayStackService
         $overdue = fn (OpenPlayStackEntry $entry): bool => ! $entry->on_hold
             && ! $winner($entry)
             && ! $resting($entry)
-            && $this->matchmaker->isOverdue($entry, $settings);
+            && $this->matchmaker->isOverdue($entry, $settings)
+            // First games go by check-in order, however long the wait.
+            && (! $settings->mixUpPlayers || $entry->games_played > 0 || $entry->times_skipped >= PaddleMatchmaker::MAX_SKIPS);
 
-        // The order they would be called in: whoever waited too long first,
-        // longest first; then winners waiting; players resting last.
+        $playsNext = fn (OpenPlayStackEntry $entry): bool => $settings->mixUpPlayers
+            && $entry->missedDraw()
+            && ! $entry->on_hold
+            && ! $winner($entry)
+            && ! $resting($entry);
+
+        // The order they would be called in: whoever goes ahead of the line
+        // (see PaddleMatchmaker::drawOrder(); without a draw, whoever waited
+        // too long); then winners waiting; players resting last.
+        $drawOrder = $this->matchmaker->drawOrder($inLine->reject($winner)->reject($resting), $settings);
         $waiting = $inLine
             ->sortBy(fn (OpenPlayStackEntry $entry): array => match (true) {
-                $overdue($entry) => [0, $entry->waiting_since?->getTimestamp() ?? 0],
-                $winner($entry) => [1, 0],
-                $resting($entry) => [3, 0],
-                default => [2, 0],
+                $winner($entry) => [2, PHP_INT_MAX],
+                $resting($entry) => [4, 0],
+                $entry->on_hold && $entry->games_played > 0 => [3, 0],
+                $settings->mixUpPlayers => $drawOrder($entry),
+                $overdue($entry) => [2, $entry->waiting_since?->getTimestamp() ?? 0],
+                default => [3, 0],
             })
             ->values();
         $phase = $session->boardPhase();
@@ -747,6 +763,7 @@ class OpenPlayStackService
                     $held,
                     $size,
                     $freeCourts,
+                    $latestGame,
                     $settings,
                     $this->recentGames($session, $callable, $settings),
                 ),
@@ -763,6 +780,7 @@ class OpenPlayStackService
                 'resting' => $resting($entry),
                 'winner' => $winner($entry),
                 'overdue' => $overdue($entry),
+                'playsNext' => $playsNext($entry),
                 'onHold' => $entry->on_hold,
                 'gamesCredit' => $settings->fewestGamesFirst && $settings->averageLatecomers ? $entry->games_credit : 0,
             ])->values()->all(),
@@ -836,6 +854,7 @@ class OpenPlayStackService
             'times_skipped' => 0,
             'won_game_id' => null,
             'on_hold' => false,
+            'missed_draw_game' => null,
         ])->save();
     }
 
@@ -881,14 +900,19 @@ class OpenPlayStackService
         }
 
         $size = $session->team_size->playersPerCourt();
-        $game = $this->upcoming($line, $held, $size, 1, $settings, $this->recentGames($session, $callable, $settings))[0] ?? null;
+        $game = $this->upcoming($line, $held, $size, 1, $this->games->latestNumber($session), $settings, $this->recentGames($session, $callable, $settings))[0] ?? null;
 
         if ($game === null) {
             return false;
         }
 
-        $heldIds = collect($held)->flatten(1)->pluck('id');
-        $this->putOnCourt($session, $court, $game['teams'], $game['winners'] ? collect() : $line->whereNotIn('id', $heldIds)->values(), $game['winners']);
+        $others = $line->whereNotIn('id', collect($held)->flatten(1)->pluck('id'))->values();
+
+        if (! $game['winners']) {
+            $this->promiseNextGame($session, $others, $game['teams'], $settings);
+        }
+
+        $this->putOnCourt($session, $court, $game['teams'], $game['winners'] ? collect() : $others, $game['winners']);
 
         return true;
     }
@@ -900,9 +924,10 @@ class OpenPlayStackService
      *
      * @param  Collection<int, OpenPlayStackEntry>  $line  Rested players who may be called, in calling order.
      * @param  list<list<OpenPlayStackEntry>>  $held  Whole winning teams waiting; they need no rest.
+     * @param  int  $latestGame  The session's latest game called.
      * @return list<array{teams: array{list<OpenPlayStackEntry>, list<OpenPlayStackEntry>}, winners: bool}>
      */
-    private function upcoming(Collection $line, array $held, int $size, int $courts, OpenPlayMatchingSettings $settings, RecentGames $recent): array
+    private function upcoming(Collection $line, array $held, int $size, int $courts, int $latestGame, OpenPlayMatchingSettings $settings, RecentGames $recent): array
     {
         $games = [];
 
@@ -911,9 +936,10 @@ class OpenPlayStackService
             $others = $line->whereNotIn('id', $heldIds)->values();
             $overdue = $others->contains(fn (OpenPlayStackEntry $entry): bool => $this->matchmaker->isOverdue($entry, $settings));
             $winners = $this->matchmaker->winnersMatch($held, $settings);
-            $teams = $winners === null || $overdue ? $this->matchmaker->next($others, $size, $settings, $recent) : null;
+            $teams = $winners === null || $overdue ? $this->matchmaker->next($others, $size, $settings, $recent->after(count($games))) : null;
 
             if ($teams !== null) {
+                $line = $this->withPromises($line, $others, $teams, $latestGame + count($games) + 1, $size, $settings);
                 $games[] = ['teams' => $teams, 'winners' => false];
             } elseif ($winners !== null) {
                 $games[] = ['teams' => $winners, 'winners' => true];
@@ -927,6 +953,63 @@ class OpenPlayStackService
         }
 
         return $games;
+    }
+
+    /**
+     * The line as it will stand once a game is called (see
+     * promiseNextGame()), without saving anything.
+     *
+     * @param  Collection<int, OpenPlayStackEntry>  $line
+     * @param  Collection<int, OpenPlayStackEntry>  $drawnFrom
+     * @param  array{list<OpenPlayStackEntry>, list<OpenPlayStackEntry>}  $teams
+     * @return Collection<int, OpenPlayStackEntry>
+     */
+    private function withPromises(Collection $line, Collection $drawnFrom, array $teams, int $gameNumber, int $size, OpenPlayMatchingSettings $settings): Collection
+    {
+        $leftOut = $this->leftOut($drawnFrom, $teams, $size, $settings);
+
+        return $line->map(fn (OpenPlayStackEntry $entry): OpenPlayStackEntry => $leftOut->contains($entry->id)
+            ? (clone $entry)->setAttribute('missed_draw_game', $entry->missed_draw_game ?? $gameNumber)
+            : $entry);
+    }
+
+    /**
+     * Whoever the game could have been drawn from, but who isn't in it, plays
+     * in the next one. Also when staff picked the players themselves.
+     *
+     * @param  Collection<int, OpenPlayStackEntry>  $line  Everyone who could have been called, in order.
+     * @param  array{list<OpenPlayStackEntry>, list<OpenPlayStackEntry>}  $teams  Who was called.
+     */
+    private function promiseNextGame(OpenPlaySession $session, Collection $line, array $teams, OpenPlayMatchingSettings $settings): void
+    {
+        $leftOut = $this->leftOut($line, $teams, $session->team_size->playersPerCourt(), $settings);
+
+        $session->stackEntries()
+            ->whereKey($leftOut)
+            ->whereNull('missed_draw_game')
+            ->update(['missed_draw_game' => $this->games->latestNumber($session) + 1]);
+    }
+
+    /**
+     * Entry ids the game could have been drawn from, but that aren't in it.
+     * Not players yet to play their first game: those go on in the order they
+     * checked in, with no draw to miss.
+     *
+     * @param  Collection<int, OpenPlayStackEntry>  $line
+     * @param  array{list<OpenPlayStackEntry>, list<OpenPlayStackEntry>}  $teams
+     * @return Collection<int, int>
+     */
+    private function leftOut(Collection $line, array $teams, int $size, OpenPlayMatchingSettings $settings): Collection
+    {
+        if (! $settings->mixUpPlayers) {
+            return collect();
+        }
+
+        return $this->matchmaker->drawPool($line, $size, $settings)
+            ->filter(fn (OpenPlayStackEntry $entry): bool => $entry->games_played > 0)
+            ->pluck('id')
+            ->diff(collect($teams)->flatten(1)->pluck('id'))
+            ->values();
     }
 
     /**
@@ -998,6 +1081,7 @@ class OpenPlayStackService
             'times_skipped' => 0,
             'won_game_id' => null,
             'on_hold' => false,
+            'missed_draw_game' => null,
         ]);
 
         // Everyone in line ahead of the last player called was passed over.
@@ -1008,6 +1092,38 @@ class OpenPlayStackService
         $session->stackEntries()->whereKey($skipped)->increment('times_skipped');
 
         $this->games->start($session, $court, $teams, $winnersMatch);
+    }
+
+    /**
+     * The order a finished game's players rejoin the line in: a winner, then
+     * a loser, then the other winner and the other loser. Within each team,
+     * whoever has played fewer games goes first. Without a winner they keep
+     * the order they came on.
+     *
+     * @param  Collection<int, OpenPlayStackEntry>  $players  Who was on court, in the order they came on.
+     * @return Collection<int, OpenPlayStackEntry>
+     */
+    private function inReturnOrder(?OpenPlayMatch $game, Collection $players, OpenPlayMatchingSettings $settings): Collection
+    {
+        $team = $game?->winningTeam();
+
+        if ($team === null) {
+            return $players;
+        }
+
+        $winnerIds = $game->players()->where('team', $team)->pluck('player_id');
+
+        [$winners, $losers] = $players
+            ->sortBy(fn (OpenPlayStackEntry $entry): int => $entry->queueCount($settings->averageLatecomers))
+            ->partition(fn (OpenPlayStackEntry $entry): bool => $winnerIds->contains($entry->player_id));
+
+        // Padded, as a team is short when someone left mid-game.
+        return $winners->values()
+            ->pad($losers->count(), null)
+            ->zip($losers->values())
+            ->flatten(1)
+            ->filter()
+            ->values();
     }
 
     /**

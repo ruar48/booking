@@ -149,6 +149,7 @@ class OpenPlayDisplayService
                 'resting' => $player['resting'],
                 'winner' => $player['winner'],
                 'overdue' => $player['overdue'],
+                'playsNext' => $player['playsNext'],
                 'onHold' => $player['onHold'],
                 'gamesCredit' => $player['gamesCredit'],
             ], $board['waiting']),

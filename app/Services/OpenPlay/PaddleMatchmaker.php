@@ -5,6 +5,7 @@ namespace App\Services\OpenPlay;
 use App\Enums\SkillLevel;
 use App\Models\OpenPlayStackEntry;
 use App\Support\OpenPlayMatchingSettings;
+use Closure;
 use Illuminate\Support\Collection;
 
 /**
@@ -16,11 +17,11 @@ use Illuminate\Support\Collection;
  * players only ever move down a level, and only one: a mixed game belongs to
  * the lower of its two levels, so the players moving down can be at most half
  * of it. The line arrives already sorted, and only with players who may be
- * called. Within a level its order is kept — unless players are mixed up
- * (see OpenPlayMatchingSettings::$mixUpPlayers), when a game may be drawn
- * from anywhere near its front.
+ * called. Within a level its order is kept.
  *
- * The game is built around whoever is first in line, with the next players
+ * With players mixed up (see OpenPlayMatchingSettings::$mixUpPlayers), the
+ * game is drawn from the front of the line instead (see draw()). Otherwise it
+ * is built around whoever is first in line, with the next players
  * who may join them — or, when same level comes first, with their own level if
  * it can fill the court. Only when no fair game includes them does the next
  * person in line get to lead one.
@@ -39,16 +40,11 @@ class PaddleMatchmaker
     public const MAX_SKIPS = 3;
 
     /**
-     * With players mixed up, how many places from the front of the line —
-     * in courts' worth of players — a game may be drawn from.
-     */
-    private const MIX_UP_COURTS = 2;
-
-    /**
      * The group to call next, split into its two teams, or null when nobody
      * in line makes up a fair game.
      *
      * Anyone overdue (see isOverdue()) leads first, longest waiting first.
+     * With players mixed up the group is drawn instead: see draw().
      * With players mixed up, the game is drawn from the front of the line
      * rather than strictly in its order, preferring people who weren't just
      * in the same game.
@@ -60,7 +56,12 @@ class PaddleMatchmaker
     public function next(Collection $waiting, int $size, OpenPlayMatchingSettings $settings, RecentGames $recent = new RecentGames): ?array
     {
         $waiting = $this->wholePairs($waiting, $size);
-        $candidates = $this->candidates($waiting, $size, $settings, $recent);
+
+        if ($settings->mixUpPlayers) {
+            return $this->draw($waiting, $size, $settings, $recent);
+        }
+
+        $candidates = $this->candidates($waiting, $this->groups($this->lines($this->units($waiting, $size)), $size), $settings);
 
         if ($candidates === []) {
             return null;
@@ -80,6 +81,48 @@ class PaddleMatchmaker
         }
 
         return null;
+    }
+
+    /**
+     * Who the next game is drawn from when players are mixed up: the first
+     * six in line for doubles, three for singles. Players nobody in line may
+     * play with right now don't take a place, and a locked-in pair that would
+     * go over the limit waits for the next draw.
+     *
+     * @param  Collection<int, OpenPlayStackEntry>  $waiting  Front of the line first.
+     * @return Collection<int, OpenPlayStackEntry>
+     */
+    public function drawPool(Collection $waiting, int $size, OpenPlayMatchingSettings $settings): Collection
+    {
+        $units = $this->units($this->inDrawOrder($this->wholePairs($waiting, $size), $settings), $size);
+        $playable = [];
+
+        foreach ($this->groups($this->lines($units), $size) as $group) {
+            $teams = $this->split($group);
+
+            if ($teams !== null && $this->refusal($teams, $settings, override: false) === null) {
+                foreach ($this->units(collect($group), $size) as $unit) {
+                    $playable[$this->unitLevels($unit)] = true;
+                }
+            }
+        }
+
+        $places = $size + intdiv($size, 2);
+        $pool = collect();
+
+        foreach ($units as $unit) {
+            if (! isset($playable[$this->unitLevels($unit)])) {
+                continue;
+            }
+
+            if ($pool->count() + count($unit) > $places) {
+                break;
+            }
+
+            $pool->push(...$unit);
+        }
+
+        return $pool;
     }
 
     /**
@@ -235,40 +278,155 @@ class PaddleMatchmaker
     }
 
     /**
-     * Every fair game the line can make up, from the front of each level's
-     * own line — and, with players mixed up, any game from the front of the
-     * whole line too. "order" sorts a player's best one first: same level
-     * before mixed and then the most even teams (when same level comes
-     * first), then the fewest people who were just in a game together (when
-     * mixing up), then the fewest games played (when that is the rule), then
-     * place in line.
+     * A game drawn at random from the front of the line (see drawPool()).
      *
-     * @param  Collection<int, OpenPlayStackEntry>  $waiting
-     * @return list<array{entries: list<OpenPlayStackEntry>, teams: array{list<OpenPlayStackEntry>, list<OpenPlayStackEntry>}, order: list<int>}>
+     * Whoever was in a draw but not picked is in this game, as many of them as
+     * may play together, the first to miss out above all; then whoever is
+     * overdue. First games aren't drawn: players who haven't played yet go on
+     * in the order they checked in. Among the games left, same level goes
+     * first when that is the rule, and then the fewest people who were just in
+     * a game together. The rest is the draw.
+     *
+     * When nobody at the front makes up a fair game, the first in line who
+     * can plays with the next players who may join them.
+     *
+     * @param  Collection<int, OpenPlayStackEntry>  $waiting  Whole pairs only.
+     * @return array{list<OpenPlayStackEntry>, list<OpenPlayStackEntry>}|null
      */
-    private function candidates(Collection $waiting, int $size, OpenPlayMatchingSettings $settings, RecentGames $recent): array
+    private function draw(Collection $waiting, int $size, OpenPlayMatchingSettings $settings, RecentGames $recent): ?array
     {
-        $places = $waiting->values()->mapWithKeys(fn (OpenPlayStackEntry $entry, int $place): array => [$entry->id => $place])->all();
-        $units = $this->units($waiting, $size);
-        $groups = $this->groups($this->lines($units), $size);
+        $waiting = $this->inDrawOrder($waiting, $settings);
+        $pool = $this->drawPool($waiting, $size, $settings);
 
-        if ($settings->mixUpPlayers) {
-            $groups = [...$groups, ...$this->combinations($this->front($units, $size, $settings), $size)];
+        $drawn = $this->candidates($pool, $this->combinations($this->units($pool, $size), $size), $settings, $recent);
+        $inLine = $this->candidates($waiting, $this->groups($this->lines($this->units($waiting, $size)), $size), $settings, $recent);
+
+        $isPromised = fn (OpenPlayStackEntry $entry): bool => $entry->missedDraw();
+        $firstGame = fn (OpenPlayStackEntry $entry): bool => $entry->games_played === 0;
+        $first = $pool->first(fn (OpenPlayStackEntry $entry): bool => ! $entry->missedDraw());
+        $lead = $first !== null && ($firstGame($first) || $this->isOverdue($first, $settings)) ? $first : null;
+        $places = $waiting->pluck('id')->flip();
+
+        $rank = function (array $candidate) use ($isPromised, $lead, $firstGame, $places, $size): array {
+            $checkIns = array_map(fn (OpenPlayStackEntry $entry): int => $places[$entry->id], array_filter($candidate['entries'], $firstGame));
+            [$mixed, $gap, $repeats] = $candidate['order'];
+
+            return [
+                -count(array_filter($candidate['entries'], $isPromised)),
+                $lead !== null && in_array($lead, $candidate['entries'], true) ? 0 : 1,
+                $mixed,
+                $gap,
+                ...array_pad(array_values($checkIns), $size, PHP_INT_MAX),
+                $repeats,
+            ];
+        };
+
+        $leaders = $waiting->filter($isPromised)->push($lead)->concat($pool->filter($firstGame))->filter();
+
+        foreach ($leaders as $leader) {
+            $with = fn (array $candidate): bool => in_array($leader, $candidate['entries'], true);
+            $games = array_filter($drawn, $with);
+
+            // Same level first: their own level may be further back in line.
+            if ($games === [] || $settings->prioritizeSameLevel) {
+                $games = [...$games, ...array_filter($inLine, $with)];
+            }
+
+            if ($games !== []) {
+                return $this->pick($games, $rank, $pool, $recent);
+            }
         }
 
+        $sameLevel = array_filter($drawn, fn (array $candidate): bool => ! $candidate['mixed']);
+
+        if ($drawn !== [] && (! $settings->prioritizeSameLevel || $sameLevel !== [])) {
+            return $this->pick($drawn, $rank, $pool, $recent);
+        }
+
+        foreach ($waiting as $leader) {
+            $games = array_filter([...$inLine, ...$drawn], fn (array $candidate): bool => in_array($leader, $candidate['entries'], true));
+
+            if ($games !== []) {
+                return $this->pick($games, $rank, $pool, $recent);
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * One of the best-ranked games, at random.
+     *
+     * @param  non-empty-array<array{entries: list<OpenPlayStackEntry>, teams: array{list<OpenPlayStackEntry>, list<OpenPlayStackEntry>}, mixed: bool, order: list<int>}>  $games
+     * @param  Closure(array<string, mixed>): list<int>  $rank
+     * @param  Collection<int, OpenPlayStackEntry>  $pool
+     * @return array{list<OpenPlayStackEntry>, list<OpenPlayStackEntry>}
+     */
+    private function pick(array $games, Closure $rank, Collection $pool, RecentGames $recent): array
+    {
+        $best = min(array_map($rank, $games));
+        $tied = array_values(array_filter($games, fn (array $game): bool => $rank($game) === $best));
+
+        return $recent->shuffle($tied, $pool->all())[0]['teams'];
+    }
+
+    /**
+     * The line in drawOrder().
+     *
+     * @param  Collection<int, OpenPlayStackEntry>  $waiting
+     * @return Collection<int, OpenPlayStackEntry>
+     */
+    private function inDrawOrder(Collection $waiting, OpenPlayMatchingSettings $settings): Collection
+    {
+        return $waiting->sortBy($this->drawOrder($waiting, $settings))->values();
+    }
+
+    /**
+     * What to sort the line by for a draw: left out of a draw first, the
+     * earliest draw first; then passed over too often; then waiting too long,
+     * longest first; then everyone else as they stand in line.
+     *
+     * Players yet to play their first game stay in check-in order among
+     * themselves: once one of them has waited too long, they all move up.
+     *
+     * @param  Collection<int, OpenPlayStackEntry>  $waiting
+     * @return Closure(OpenPlayStackEntry): array{int, int}
+     */
+    public function drawOrder(Collection $waiting, OpenPlayMatchingSettings $settings): Closure
+    {
+        $since = fn (OpenPlayStackEntry $entry): int => $entry->waiting_since?->getTimestamp() ?? PHP_INT_MAX;
+        $firstGamesSince = $waiting
+            ->filter(fn (OpenPlayStackEntry $entry): bool => $entry->games_played === 0 && $this->isOverdue($entry, $settings))
+            ->min($since);
+
+        return fn (OpenPlayStackEntry $entry): array => match (true) {
+            $entry->missedDraw() => [0, $entry->missed_draw_game],
+            $entry->times_skipped >= self::MAX_SKIPS => [1, 0],
+            $entry->games_played === 0 => $firstGamesSince !== null ? [2, $firstGamesSince] : [3, 0],
+            $this->isOverdue($entry, $settings) => [2, $since($entry)],
+            default => [3, 0],
+        };
+    }
+
+    /**
+     * The fair games among these groups. "order" sorts a player's best one
+     * first: same level before mixed and then the most even teams (when same
+     * level comes first), then, for a draw ($recent given), the fewest people
+     * who were just in a game together; otherwise the fewest games played
+     * (when that is the rule), then place in line.
+     *
+     * @param  Collection<int, OpenPlayStackEntry>  $waiting
+     * @param  list<list<OpenPlayStackEntry>>  $groups
+     * @return list<array{entries: list<OpenPlayStackEntry>, teams: array{list<OpenPlayStackEntry>, list<OpenPlayStackEntry>}, mixed: bool, order: list<int>}>
+     */
+    private function candidates(Collection $waiting, array $groups, OpenPlayMatchingSettings $settings, ?RecentGames $recent = null): array
+    {
+        $places = $waiting->values()->mapWithKeys(fn (OpenPlayStackEntry $entry, int $place): array => [$entry->id => $place])->all();
         $candidates = [];
-        $seen = [];
 
         foreach ($groups as $group) {
             $entries = collect($group)->sortBy(fn (OpenPlayStackEntry $entry): int => $places[$entry->id])->values();
-            $key = $entries->pluck('id')->implode(',');
-
-            if (isset($seen[$key])) {
-                continue;
-            }
-
-            $seen[$key] = true;
-            $teams = $this->split($entries->all(), [], $settings->mixUpPlayers ? $recent : null);
+            $teams = $this->split($entries->all(), [], $recent);
 
             if ($teams === null || $this->refusal($teams, $settings, override: false) !== null) {
                 continue;
@@ -279,12 +437,14 @@ class PaddleMatchmaker
             $candidates[] = [
                 'entries' => $entries->all(),
                 'teams' => $teams,
+                'mixed' => $mixed,
                 'order' => [
                     $settings->prioritizeSameLevel && $mixed ? 1 : 0,
                     $settings->prioritizeSameLevel ? $this->levelGap($teams) : 0,
-                    $settings->mixUpPlayers ? $recent->repeats($entries->all()) : 0,
-                    $settings->fewestGamesFirst ? $entries->sum(fn (OpenPlayStackEntry $entry): int => $entry->queueCount($settings->averageLatecomers)) : 0,
-                    ...$entries->map(fn (OpenPlayStackEntry $entry): int => $places[$entry->id])->all(),
+                    ...($recent !== null ? [$recent->repeats($entries->all())] : [
+                        $settings->fewestGamesFirst ? $entries->sum(fn (OpenPlayStackEntry $entry): int => $entry->queueCount($settings->averageLatecomers)) : 0,
+                        ...$entries->map(fn (OpenPlayStackEntry $entry): int => $places[$entry->id])->all(),
+                    ]),
                 ],
             ];
         }
@@ -334,37 +494,23 @@ class PaddleMatchmaker
         $lines = [];
 
         foreach ($units as $unit) {
-            $ranks = array_map(fn (OpenPlayStackEntry $member): int => $this->level($member)->rank(), $unit);
-            sort($ranks);
-
-            $lines[implode('+', $ranks)][] = $unit;
+            $lines[$this->unitLevels($unit)][] = $unit;
         }
 
         return array_values($lines);
     }
 
     /**
-     * The units a mixed-up game may be drawn from: the front of the line, and
-     * anyone overdue wherever they are.
+     * The level of a player, or the two levels of a pair.
      *
-     * @param  list<list<OpenPlayStackEntry>>  $units
-     * @return list<list<OpenPlayStackEntry>>
+     * @param  list<OpenPlayStackEntry>  $unit
      */
-    private function front(array $units, int $size, OpenPlayMatchingSettings $settings): array
+    private function unitLevels(array $unit): string
     {
-        $front = [];
-        $players = 0;
+        $ranks = array_map(fn (OpenPlayStackEntry $member): int => $this->level($member)->rank(), $unit);
+        sort($ranks);
 
-        foreach ($units as $unit) {
-            $overdue = collect($unit)->contains(fn (OpenPlayStackEntry $entry): bool => $this->isOverdue($entry, $settings));
-
-            if ($players < $size * self::MIX_UP_COURTS || $overdue) {
-                $front[] = $unit;
-                $players += count($unit);
-            }
-        }
-
-        return $front;
+        return implode('+', $ranks);
     }
 
     /**

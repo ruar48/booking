@@ -14,7 +14,7 @@ const switches: { key: Exclude<keyof MatchingSettings, 'max_team_gap' | 'max_wai
     {
         key: 'mix_up_players',
         label: 'Mix up players',
-        hint: "Groups keep changing: people who were just in a game together aren't called together again when someone else near the front can play, and teams are drawn at random, avoiding last game's partners.",
+        hint: "First games follow check-in order. After that, each game is drawn from the first 6 in line (3 for singles). Whoever isn't picked plays in the next game. The draw avoids putting people together who just played each other, and teams are drawn too. Off: the next players in line.",
     },
     {
         key: 'mix_all_levels',

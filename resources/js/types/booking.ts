@@ -72,6 +72,8 @@ export type StackPlayer = {
     winner?: boolean;
     /** Waited longer than the venue allows: plays in the next game they may. */
     overdue?: boolean;
+    /** In the last draw but not picked: plays in the next game they may. */
+    playsNext?: boolean;
     /** Staff's "Not yet": keeps their place, but isn't called. */
     onHold?: boolean;
     /** Waiting: extra games a latecomer is counted as having played. */
@@ -171,6 +173,7 @@ export type DisplayQueuePlayer = DisplayPlayer & {
     resting: boolean;
     winner: boolean;
     overdue: boolean;
+    playsNext: boolean;
     onHold: boolean;
     gamesCredit: number;
 };

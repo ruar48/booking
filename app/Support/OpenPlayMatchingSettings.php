@@ -59,9 +59,11 @@ final readonly class OpenPlayMatchingSettings
          */
         public int $maxWaitMinutes = 20,
         /**
-         * Keep groups changing: prefer players who weren't just in the same
-         * game, and draw teams at random, avoiding last game's partners.
-         * Off: the next players in line, on the most even teams.
+         * Keep groups changing: draw each game from the first six in line
+         * (for doubles), preferring players who weren't just in the same
+         * game, and whoever isn't picked plays in the next one. First games
+         * go by check-in order instead. Teams are drawn too, avoiding last game's partners. Off: the next players in
+         * line, on the most even teams.
          */
         public bool $mixUpPlayers = true,
     ) {}
