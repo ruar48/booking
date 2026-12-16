@@ -1,0 +1,1 @@
+import{I as e}from"./app-C1Z2w92D.js";var t=e(`ChevronDown`,[[`path`,{d:`m6 9 6 6 6-6`,key:`qrunsl`}]]);export{t};
