@@ -63,6 +63,28 @@ final readonly class RecentGames
     }
 
     /**
+     * Whether these are the very players of someone's last game, locked-in
+     * partners included.
+     *
+     * @param  list<OpenPlayStackEntry>  $entries
+     */
+    public function sameGame(array $entries): bool
+    {
+        $ids = array_map(fn (OpenPlayStackEntry $entry): int => $entry->id, $entries);
+
+        foreach ($ids as $id) {
+            $others = array_values(array_diff($ids, [$id]));
+            $with = $this->with[$id] ?? [];
+
+            if (count($with) === count($others) && array_diff($others, $with) === []) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * Partners on these teams who were partners last time.
      *
      * @param  array{list<OpenPlayStackEntry>, list<OpenPlayStackEntry>}  $teams

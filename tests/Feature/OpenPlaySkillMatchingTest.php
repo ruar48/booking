@@ -1562,6 +1562,38 @@ it('keeps first games in check-in order, however long anyone has waited', functi
         ->toEqualCanonicalizing([$players[0], $players[1], $players[4], $players[5]]);
 });
 
+it('never calls the same four again while anyone else can play', function (bool $locked, int $others) {
+    OpenPlayMatchingSettings::save(['auto_assign' => false, 'allow_back_to_back' => true]);
+    $session = skillSession();
+    $players = skillStack($session, str_repeat('B', 4 + $others));
+    skillAllPlayed($session);
+    $service = app(OpenPlayStackService::class);
+    $court = $session->resources()->sole();
+    $four = array_slice($players, 0, 4);
+    $entries = $session->stackEntries()->whereIn('player_id', $four)->orderBy('position')->pluck('id')->all();
+
+    if ($locked) {
+        skillLock($session, $four[0], $four[1]);
+        skillLock($session, $four[2], $four[3]);
+    }
+
+    $service->assign($session, $court, $entries, override: false);
+    $service->finishGame($session, $court, 11, 7);
+
+    // Even when only these four must play next, they don't play each other again.
+    $session->stackEntries()->update(['missed_draw_game' => null]);
+    $session->stackEntries()->whereIn('player_id', $four)->update(['missed_draw_game' => 1]);
+    $service->callNext($session, $court);
+
+    $called = collect([...skillTeam($session, 'Court 1', 1), ...skillTeam($session, 'Court 1', 2)])->sort()->values()->all();
+
+    expect($called === $four)->toBe($others === 0);
+})->with([
+    'locked-in pairs' => [true, 2],
+    'no pairs' => [false, 2],
+    'nobody else here' => [true, 0],
+]);
+
 it('calls whoever missed a draw first before others who missed one later', function () {
     OpenPlayMatchingSettings::save(['auto_assign' => false]);
     $session = skillSession();

@@ -290,6 +290,10 @@ class PaddleMatchmaker
      * When nobody at the front makes up a fair game, the first in line who
      * can plays with the next players who may join them.
      *
+     * The same four as someone's last game are never called again while any
+     * other fair game can be: not even for whoever must play next, and not
+     * when locked-in partners keep coming back to the line together.
+     *
      * @param  Collection<int, OpenPlayStackEntry>  $waiting  Whole pairs only.
      * @return array{list<OpenPlayStackEntry>, list<OpenPlayStackEntry>}|null
      */
@@ -300,6 +304,13 @@ class PaddleMatchmaker
 
         $drawn = $this->candidates($pool, $this->combinations($this->units($pool, $size), $size), $settings, $recent);
         $inLine = $this->candidates($waiting, $this->groups($this->lines($this->units($waiting, $size)), $size), $settings, $recent);
+
+        $fresh = fn (array $candidate): bool => ! $recent->sameGame($candidate['entries']);
+
+        if (array_filter([...$drawn, ...$inLine], $fresh) !== []) {
+            $drawn = array_values(array_filter($drawn, $fresh));
+            $inLine = array_values(array_filter($inLine, $fresh));
+        }
 
         $isPromised = fn (OpenPlayStackEntry $entry): bool => $entry->missedDraw();
         $firstGame = fn (OpenPlayStackEntry $entry): bool => $entry->games_played === 0;
