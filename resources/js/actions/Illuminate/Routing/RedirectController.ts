@@ -1,9 +1,9 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, type RouteFormDefinition } from './../../../wayfinder'
 /**
 * @see \Illuminate\Routing\RedirectController::__invoke
- * @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
- * @route '/open-play/display/history'
- */
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
+* @route '/open-play/display/history'
+*/
 const RedirectController98e2b7964856d6106a5b07812d52f2e9 = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
     url: RedirectController98e2b7964856d6106a5b07812d52f2e9.url(options),
     method: 'get',
@@ -16,182 +16,194 @@ RedirectController98e2b7964856d6106a5b07812d52f2e9.definition = {
 
 /**
 * @see \Illuminate\Routing\RedirectController::__invoke
- * @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
- * @route '/open-play/display/history'
- */
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
+* @route '/open-play/display/history'
+*/
 RedirectController98e2b7964856d6106a5b07812d52f2e9.url = (options?: RouteQueryOptions) => {
     return RedirectController98e2b7964856d6106a5b07812d52f2e9.definition.url + queryParams(options)
 }
 
 /**
 * @see \Illuminate\Routing\RedirectController::__invoke
- * @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
- * @route '/open-play/display/history'
- */
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
+* @route '/open-play/display/history'
+*/
 RedirectController98e2b7964856d6106a5b07812d52f2e9.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
     url: RedirectController98e2b7964856d6106a5b07812d52f2e9.url(options),
     method: 'get',
 })
+
 /**
 * @see \Illuminate\Routing\RedirectController::__invoke
- * @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
- * @route '/open-play/display/history'
- */
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
+* @route '/open-play/display/history'
+*/
 RedirectController98e2b7964856d6106a5b07812d52f2e9.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
     url: RedirectController98e2b7964856d6106a5b07812d52f2e9.url(options),
     method: 'head',
 })
+
 /**
 * @see \Illuminate\Routing\RedirectController::__invoke
- * @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
- * @route '/open-play/display/history'
- */
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
+* @route '/open-play/display/history'
+*/
 RedirectController98e2b7964856d6106a5b07812d52f2e9.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: RedirectController98e2b7964856d6106a5b07812d52f2e9.url(options),
     method: 'post',
 })
+
 /**
 * @see \Illuminate\Routing\RedirectController::__invoke
- * @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
- * @route '/open-play/display/history'
- */
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
+* @route '/open-play/display/history'
+*/
 RedirectController98e2b7964856d6106a5b07812d52f2e9.put = (options?: RouteQueryOptions): RouteDefinition<'put'> => ({
     url: RedirectController98e2b7964856d6106a5b07812d52f2e9.url(options),
     method: 'put',
 })
+
 /**
 * @see \Illuminate\Routing\RedirectController::__invoke
- * @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
- * @route '/open-play/display/history'
- */
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
+* @route '/open-play/display/history'
+*/
 RedirectController98e2b7964856d6106a5b07812d52f2e9.patch = (options?: RouteQueryOptions): RouteDefinition<'patch'> => ({
     url: RedirectController98e2b7964856d6106a5b07812d52f2e9.url(options),
     method: 'patch',
 })
+
 /**
 * @see \Illuminate\Routing\RedirectController::__invoke
- * @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
- * @route '/open-play/display/history'
- */
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
+* @route '/open-play/display/history'
+*/
 RedirectController98e2b7964856d6106a5b07812d52f2e9.delete = (options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
     url: RedirectController98e2b7964856d6106a5b07812d52f2e9.url(options),
     method: 'delete',
 })
+
 /**
 * @see \Illuminate\Routing\RedirectController::__invoke
- * @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
- * @route '/open-play/display/history'
- */
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
+* @route '/open-play/display/history'
+*/
 RedirectController98e2b7964856d6106a5b07812d52f2e9.options = (options?: RouteQueryOptions): RouteDefinition<'options'> => ({
     url: RedirectController98e2b7964856d6106a5b07812d52f2e9.url(options),
     method: 'options',
 })
 
-    /**
+/**
 * @see \Illuminate\Routing\RedirectController::__invoke
- * @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
- * @route '/open-play/display/history'
- */
-    const RedirectController98e2b7964856d6106a5b07812d52f2e9Form = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
-        action: RedirectController98e2b7964856d6106a5b07812d52f2e9.url(options),
-        method: 'get',
-    })
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
+* @route '/open-play/display/history'
+*/
+const RedirectController98e2b7964856d6106a5b07812d52f2e9Form = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
+    action: RedirectController98e2b7964856d6106a5b07812d52f2e9.url(options),
+    method: 'get',
+})
 
-            /**
+/**
 * @see \Illuminate\Routing\RedirectController::__invoke
- * @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
- * @route '/open-play/display/history'
- */
-        RedirectController98e2b7964856d6106a5b07812d52f2e9Form.get = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
-            action: RedirectController98e2b7964856d6106a5b07812d52f2e9.url(options),
-            method: 'get',
-        })
-            /**
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
+* @route '/open-play/display/history'
+*/
+RedirectController98e2b7964856d6106a5b07812d52f2e9Form.get = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
+    action: RedirectController98e2b7964856d6106a5b07812d52f2e9.url(options),
+    method: 'get',
+})
+
+/**
 * @see \Illuminate\Routing\RedirectController::__invoke
- * @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
- * @route '/open-play/display/history'
- */
-        RedirectController98e2b7964856d6106a5b07812d52f2e9Form.head = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
-            action: RedirectController98e2b7964856d6106a5b07812d52f2e9.url({
-                        [options?.mergeQuery ? 'mergeQuery' : 'query']: {
-                            _method: 'HEAD',
-                            ...(options?.query ?? options?.mergeQuery ?? {}),
-                        }
-                    }),
-            method: 'get',
-        })
-            /**
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
+* @route '/open-play/display/history'
+*/
+RedirectController98e2b7964856d6106a5b07812d52f2e9Form.head = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
+    action: RedirectController98e2b7964856d6106a5b07812d52f2e9.url({
+        [options?.mergeQuery ? 'mergeQuery' : 'query']: {
+            _method: 'HEAD',
+            ...(options?.query ?? options?.mergeQuery ?? {}),
+        }
+    }),
+    method: 'get',
+})
+
+/**
 * @see \Illuminate\Routing\RedirectController::__invoke
- * @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
- * @route '/open-play/display/history'
- */
-        RedirectController98e2b7964856d6106a5b07812d52f2e9Form.post = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
-            action: RedirectController98e2b7964856d6106a5b07812d52f2e9.url(options),
-            method: 'post',
-        })
-            /**
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
+* @route '/open-play/display/history'
+*/
+RedirectController98e2b7964856d6106a5b07812d52f2e9Form.post = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
+    action: RedirectController98e2b7964856d6106a5b07812d52f2e9.url(options),
+    method: 'post',
+})
+
+/**
 * @see \Illuminate\Routing\RedirectController::__invoke
- * @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
- * @route '/open-play/display/history'
- */
-        RedirectController98e2b7964856d6106a5b07812d52f2e9Form.put = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
-            action: RedirectController98e2b7964856d6106a5b07812d52f2e9.url({
-                        [options?.mergeQuery ? 'mergeQuery' : 'query']: {
-                            _method: 'PUT',
-                            ...(options?.query ?? options?.mergeQuery ?? {}),
-                        }
-                    }),
-            method: 'post',
-        })
-            /**
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
+* @route '/open-play/display/history'
+*/
+RedirectController98e2b7964856d6106a5b07812d52f2e9Form.put = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
+    action: RedirectController98e2b7964856d6106a5b07812d52f2e9.url({
+        [options?.mergeQuery ? 'mergeQuery' : 'query']: {
+            _method: 'PUT',
+            ...(options?.query ?? options?.mergeQuery ?? {}),
+        }
+    }),
+    method: 'post',
+})
+
+/**
 * @see \Illuminate\Routing\RedirectController::__invoke
- * @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
- * @route '/open-play/display/history'
- */
-        RedirectController98e2b7964856d6106a5b07812d52f2e9Form.patch = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
-            action: RedirectController98e2b7964856d6106a5b07812d52f2e9.url({
-                        [options?.mergeQuery ? 'mergeQuery' : 'query']: {
-                            _method: 'PATCH',
-                            ...(options?.query ?? options?.mergeQuery ?? {}),
-                        }
-                    }),
-            method: 'post',
-        })
-            /**
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
+* @route '/open-play/display/history'
+*/
+RedirectController98e2b7964856d6106a5b07812d52f2e9Form.patch = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
+    action: RedirectController98e2b7964856d6106a5b07812d52f2e9.url({
+        [options?.mergeQuery ? 'mergeQuery' : 'query']: {
+            _method: 'PATCH',
+            ...(options?.query ?? options?.mergeQuery ?? {}),
+        }
+    }),
+    method: 'post',
+})
+
+/**
 * @see \Illuminate\Routing\RedirectController::__invoke
- * @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
- * @route '/open-play/display/history'
- */
-        RedirectController98e2b7964856d6106a5b07812d52f2e9Form.delete = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
-            action: RedirectController98e2b7964856d6106a5b07812d52f2e9.url({
-                        [options?.mergeQuery ? 'mergeQuery' : 'query']: {
-                            _method: 'DELETE',
-                            ...(options?.query ?? options?.mergeQuery ?? {}),
-                        }
-                    }),
-            method: 'post',
-        })
-            /**
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
+* @route '/open-play/display/history'
+*/
+RedirectController98e2b7964856d6106a5b07812d52f2e9Form.delete = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
+    action: RedirectController98e2b7964856d6106a5b07812d52f2e9.url({
+        [options?.mergeQuery ? 'mergeQuery' : 'query']: {
+            _method: 'DELETE',
+            ...(options?.query ?? options?.mergeQuery ?? {}),
+        }
+    }),
+    method: 'post',
+})
+
+/**
 * @see \Illuminate\Routing\RedirectController::__invoke
- * @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
- * @route '/open-play/display/history'
- */
-        RedirectController98e2b7964856d6106a5b07812d52f2e9Form.options = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
-            action: RedirectController98e2b7964856d6106a5b07812d52f2e9.url({
-                        [options?.mergeQuery ? 'mergeQuery' : 'query']: {
-                            _method: 'OPTIONS',
-                            ...(options?.query ?? options?.mergeQuery ?? {}),
-                        }
-                    }),
-            method: 'get',
-        })
-    
-    RedirectController98e2b7964856d6106a5b07812d52f2e9.form = RedirectController98e2b7964856d6106a5b07812d52f2e9Form
-    /**
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
+* @route '/open-play/display/history'
+*/
+RedirectController98e2b7964856d6106a5b07812d52f2e9Form.options = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
+    action: RedirectController98e2b7964856d6106a5b07812d52f2e9.url({
+        [options?.mergeQuery ? 'mergeQuery' : 'query']: {
+            _method: 'OPTIONS',
+            ...(options?.query ?? options?.mergeQuery ?? {}),
+        }
+    }),
+    method: 'get',
+})
+
+RedirectController98e2b7964856d6106a5b07812d52f2e9.form = RedirectController98e2b7964856d6106a5b07812d52f2e9Form
+/**
 * @see \Illuminate\Routing\RedirectController::__invoke
- * @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
- * @route '/settings'
- */
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
+* @route '/settings'
+*/
 const RedirectController4b87d2df7e3aa853f6720faea796e36c = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
     url: RedirectController4b87d2df7e3aa853f6720faea796e36c.url(options),
     method: 'get',
@@ -204,177 +216,189 @@ RedirectController4b87d2df7e3aa853f6720faea796e36c.definition = {
 
 /**
 * @see \Illuminate\Routing\RedirectController::__invoke
- * @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
- * @route '/settings'
- */
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
+* @route '/settings'
+*/
 RedirectController4b87d2df7e3aa853f6720faea796e36c.url = (options?: RouteQueryOptions) => {
     return RedirectController4b87d2df7e3aa853f6720faea796e36c.definition.url + queryParams(options)
 }
 
 /**
 * @see \Illuminate\Routing\RedirectController::__invoke
- * @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
- * @route '/settings'
- */
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
+* @route '/settings'
+*/
 RedirectController4b87d2df7e3aa853f6720faea796e36c.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
     url: RedirectController4b87d2df7e3aa853f6720faea796e36c.url(options),
     method: 'get',
 })
+
 /**
 * @see \Illuminate\Routing\RedirectController::__invoke
- * @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
- * @route '/settings'
- */
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
+* @route '/settings'
+*/
 RedirectController4b87d2df7e3aa853f6720faea796e36c.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
     url: RedirectController4b87d2df7e3aa853f6720faea796e36c.url(options),
     method: 'head',
 })
+
 /**
 * @see \Illuminate\Routing\RedirectController::__invoke
- * @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
- * @route '/settings'
- */
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
+* @route '/settings'
+*/
 RedirectController4b87d2df7e3aa853f6720faea796e36c.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: RedirectController4b87d2df7e3aa853f6720faea796e36c.url(options),
     method: 'post',
 })
+
 /**
 * @see \Illuminate\Routing\RedirectController::__invoke
- * @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
- * @route '/settings'
- */
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
+* @route '/settings'
+*/
 RedirectController4b87d2df7e3aa853f6720faea796e36c.put = (options?: RouteQueryOptions): RouteDefinition<'put'> => ({
     url: RedirectController4b87d2df7e3aa853f6720faea796e36c.url(options),
     method: 'put',
 })
+
 /**
 * @see \Illuminate\Routing\RedirectController::__invoke
- * @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
- * @route '/settings'
- */
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
+* @route '/settings'
+*/
 RedirectController4b87d2df7e3aa853f6720faea796e36c.patch = (options?: RouteQueryOptions): RouteDefinition<'patch'> => ({
     url: RedirectController4b87d2df7e3aa853f6720faea796e36c.url(options),
     method: 'patch',
 })
+
 /**
 * @see \Illuminate\Routing\RedirectController::__invoke
- * @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
- * @route '/settings'
- */
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
+* @route '/settings'
+*/
 RedirectController4b87d2df7e3aa853f6720faea796e36c.delete = (options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
     url: RedirectController4b87d2df7e3aa853f6720faea796e36c.url(options),
     method: 'delete',
 })
+
 /**
 * @see \Illuminate\Routing\RedirectController::__invoke
- * @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
- * @route '/settings'
- */
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
+* @route '/settings'
+*/
 RedirectController4b87d2df7e3aa853f6720faea796e36c.options = (options?: RouteQueryOptions): RouteDefinition<'options'> => ({
     url: RedirectController4b87d2df7e3aa853f6720faea796e36c.url(options),
     method: 'options',
 })
 
-    /**
+/**
 * @see \Illuminate\Routing\RedirectController::__invoke
- * @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
- * @route '/settings'
- */
-    const RedirectController4b87d2df7e3aa853f6720faea796e36cForm = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
-        action: RedirectController4b87d2df7e3aa853f6720faea796e36c.url(options),
-        method: 'get',
-    })
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
+* @route '/settings'
+*/
+const RedirectController4b87d2df7e3aa853f6720faea796e36cForm = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
+    action: RedirectController4b87d2df7e3aa853f6720faea796e36c.url(options),
+    method: 'get',
+})
 
-            /**
+/**
 * @see \Illuminate\Routing\RedirectController::__invoke
- * @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
- * @route '/settings'
- */
-        RedirectController4b87d2df7e3aa853f6720faea796e36cForm.get = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
-            action: RedirectController4b87d2df7e3aa853f6720faea796e36c.url(options),
-            method: 'get',
-        })
-            /**
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
+* @route '/settings'
+*/
+RedirectController4b87d2df7e3aa853f6720faea796e36cForm.get = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
+    action: RedirectController4b87d2df7e3aa853f6720faea796e36c.url(options),
+    method: 'get',
+})
+
+/**
 * @see \Illuminate\Routing\RedirectController::__invoke
- * @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
- * @route '/settings'
- */
-        RedirectController4b87d2df7e3aa853f6720faea796e36cForm.head = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
-            action: RedirectController4b87d2df7e3aa853f6720faea796e36c.url({
-                        [options?.mergeQuery ? 'mergeQuery' : 'query']: {
-                            _method: 'HEAD',
-                            ...(options?.query ?? options?.mergeQuery ?? {}),
-                        }
-                    }),
-            method: 'get',
-        })
-            /**
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
+* @route '/settings'
+*/
+RedirectController4b87d2df7e3aa853f6720faea796e36cForm.head = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
+    action: RedirectController4b87d2df7e3aa853f6720faea796e36c.url({
+        [options?.mergeQuery ? 'mergeQuery' : 'query']: {
+            _method: 'HEAD',
+            ...(options?.query ?? options?.mergeQuery ?? {}),
+        }
+    }),
+    method: 'get',
+})
+
+/**
 * @see \Illuminate\Routing\RedirectController::__invoke
- * @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
- * @route '/settings'
- */
-        RedirectController4b87d2df7e3aa853f6720faea796e36cForm.post = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
-            action: RedirectController4b87d2df7e3aa853f6720faea796e36c.url(options),
-            method: 'post',
-        })
-            /**
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
+* @route '/settings'
+*/
+RedirectController4b87d2df7e3aa853f6720faea796e36cForm.post = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
+    action: RedirectController4b87d2df7e3aa853f6720faea796e36c.url(options),
+    method: 'post',
+})
+
+/**
 * @see \Illuminate\Routing\RedirectController::__invoke
- * @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
- * @route '/settings'
- */
-        RedirectController4b87d2df7e3aa853f6720faea796e36cForm.put = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
-            action: RedirectController4b87d2df7e3aa853f6720faea796e36c.url({
-                        [options?.mergeQuery ? 'mergeQuery' : 'query']: {
-                            _method: 'PUT',
-                            ...(options?.query ?? options?.mergeQuery ?? {}),
-                        }
-                    }),
-            method: 'post',
-        })
-            /**
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
+* @route '/settings'
+*/
+RedirectController4b87d2df7e3aa853f6720faea796e36cForm.put = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
+    action: RedirectController4b87d2df7e3aa853f6720faea796e36c.url({
+        [options?.mergeQuery ? 'mergeQuery' : 'query']: {
+            _method: 'PUT',
+            ...(options?.query ?? options?.mergeQuery ?? {}),
+        }
+    }),
+    method: 'post',
+})
+
+/**
 * @see \Illuminate\Routing\RedirectController::__invoke
- * @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
- * @route '/settings'
- */
-        RedirectController4b87d2df7e3aa853f6720faea796e36cForm.patch = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
-            action: RedirectController4b87d2df7e3aa853f6720faea796e36c.url({
-                        [options?.mergeQuery ? 'mergeQuery' : 'query']: {
-                            _method: 'PATCH',
-                            ...(options?.query ?? options?.mergeQuery ?? {}),
-                        }
-                    }),
-            method: 'post',
-        })
-            /**
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
+* @route '/settings'
+*/
+RedirectController4b87d2df7e3aa853f6720faea796e36cForm.patch = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
+    action: RedirectController4b87d2df7e3aa853f6720faea796e36c.url({
+        [options?.mergeQuery ? 'mergeQuery' : 'query']: {
+            _method: 'PATCH',
+            ...(options?.query ?? options?.mergeQuery ?? {}),
+        }
+    }),
+    method: 'post',
+})
+
+/**
 * @see \Illuminate\Routing\RedirectController::__invoke
- * @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
- * @route '/settings'
- */
-        RedirectController4b87d2df7e3aa853f6720faea796e36cForm.delete = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
-            action: RedirectController4b87d2df7e3aa853f6720faea796e36c.url({
-                        [options?.mergeQuery ? 'mergeQuery' : 'query']: {
-                            _method: 'DELETE',
-                            ...(options?.query ?? options?.mergeQuery ?? {}),
-                        }
-                    }),
-            method: 'post',
-        })
-            /**
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
+* @route '/settings'
+*/
+RedirectController4b87d2df7e3aa853f6720faea796e36cForm.delete = (options?: RouteQueryOptions): RouteFormDefinition<'post'> => ({
+    action: RedirectController4b87d2df7e3aa853f6720faea796e36c.url({
+        [options?.mergeQuery ? 'mergeQuery' : 'query']: {
+            _method: 'DELETE',
+            ...(options?.query ?? options?.mergeQuery ?? {}),
+        }
+    }),
+    method: 'post',
+})
+
+/**
 * @see \Illuminate\Routing\RedirectController::__invoke
- * @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
- * @route '/settings'
- */
-        RedirectController4b87d2df7e3aa853f6720faea796e36cForm.options = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
-            action: RedirectController4b87d2df7e3aa853f6720faea796e36c.url({
-                        [options?.mergeQuery ? 'mergeQuery' : 'query']: {
-                            _method: 'OPTIONS',
-                            ...(options?.query ?? options?.mergeQuery ?? {}),
-                        }
-                    }),
-            method: 'get',
-        })
-    
-    RedirectController4b87d2df7e3aa853f6720faea796e36c.form = RedirectController4b87d2df7e3aa853f6720faea796e36cForm
+* @see vendor/laravel/framework/src/Illuminate/Routing/RedirectController.php:19
+* @route '/settings'
+*/
+RedirectController4b87d2df7e3aa853f6720faea796e36cForm.options = (options?: RouteQueryOptions): RouteFormDefinition<'get'> => ({
+    action: RedirectController4b87d2df7e3aa853f6720faea796e36c.url({
+        [options?.mergeQuery ? 'mergeQuery' : 'query']: {
+            _method: 'OPTIONS',
+            ...(options?.query ?? options?.mergeQuery ?? {}),
+        }
+    }),
+    method: 'get',
+})
+
+RedirectController4b87d2df7e3aa853f6720faea796e36c.form = RedirectController4b87d2df7e3aa853f6720faea796e36cForm
 
 /**
 * Multiple routes resolve to \Illuminate\Routing\RedirectController::RedirectController, so this export is a
